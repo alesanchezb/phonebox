@@ -681,8 +681,18 @@
       shortcuts: (c.shortcuts || []).map((x) => ({ id: x.id, name: x.label, kind: { 'builtin:keys': 'keys', 'builtin:text': 'text', 'builtin:macro': 'macro' }[x.cmd] || (String(x.cmd).startsWith('builtin:') ? 'shortcut' : 'app'), state: null, available: true })),
       profiles: (controls.profiles || []).map((x) => ({ id: x.id, name: x.label, kind: 'profile', state: null, available: true })),
       micsToUnmute: portable ? 0 : deck.audio.devices.filter((d) => d.direction === 'input' && deckReopen.has(d.id)).length,
+      // PortableDeckNative.Desktops on niri (__demoNiri), only while a Virtual desktops widget is on an enabled page
+      desktops: window.__demoNiri && c.pages.some((p) => p.enabled !== false && (p.widgets || []).some((w) => w.type === 'desktops'))
+        ? deckDesktops.map((d) => ({ ...d, apps: [...d.apps] })) : [],
       equalizer: equalizerState() };
   }
+  // niri's workspaces as Niri.Desktops gives them: two screens, the focused workspace pressed, app ids only
+  const deckDesktops = [
+    { id: 2, index: 1, name: null, output: 'DP-1', active: true, focused: false, urgent: false, apps: ['Alacritty'] },
+    { id: 5, index: 2, name: 'notes', output: 'DP-1', active: false, focused: false, urgent: true, apps: ['obsidian'] },
+    { id: 3, index: 1, name: null, output: 'HDMI-A-1', active: true, focused: true, urgent: false, apps: ['zen', 'Nautilus'] },
+    { id: 4, index: 2, name: null, output: 'HDMI-A-1', active: false, focused: false, urgent: false, apps: [] },
+  ];
   const deckLeases = new Map();
   // ControlDeck._micsToReopen (#645): the microphones panic or "Mics off" closed while they were open; a held
   // push-to-talk key's own opening does not count, like MicrophoneLeases.AbandonAll's originals
@@ -861,6 +871,15 @@
       if (op === 'on') eq.enabled = true; else if (op === 'off') eq.enabled = false; else if (op === 'reset') eq.gains.fill(0);
       else if (op === 'band' && +id >= 0 && +id < eq.gains.length && value != null && Math.abs(value) <= 120) eq.gains[+id] = halfEven(value / 5) * 0.5;
       else return { ok: false, error: 'Unknown equalizer action' };
+    }
+    else if (kind === 'desktop' && id) {
+      // ControlDeck "desktop" with an id: a listed workspace, and only while a Virtual desktops widget is shown
+      const target = window.__demoNiri && deckDesktops.find((d) => String(d.id) === id);
+      if (!target) return { ok: false, error: 'Control is unavailable' };
+      deckDesktops.forEach((d) => {
+        if (d.output === target.output) d.active = d.id === target.id;
+        d.focused = d.id === target.id;
+      });
     }
     else if (kind === 'power-arm' || kind === 'power') return { ok: false, error: 'Power controls are disabled in desktop settings' };
     else if (!['desktop', 'lock', 'monitor-off'].includes(kind)) return { ok: false, error: 'Unknown control' };

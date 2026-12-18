@@ -65,7 +65,11 @@ internal sealed class PortableDeckNative(
     public IReadOnlyList<DeckMonitor> Monitors() => brightness?.List() ?? [];
     public bool Brightness(string id, int value) => brightness?.Set(id, value) ?? false;
     public IReadOnlyList<DeckItem> PowerPlans() => [];
-    public Task<bool> PlatformAction(string kind, string target, string? argument, int value, CancellationToken ct) => Task.FromResult(false);
+    /// <summary>niri's workspaces (its IPC socket); other desktops have no workspace list the agent can read.</summary>
+    public IReadOnlyList<DeckDesktop> Desktops() => OperatingSystem.IsLinux() && Niri.Applies ? Niri.Desktops() : [];
+    public bool FocusDesktop(long id) => OperatingSystem.IsLinux() && Niri.Applies && Niri.FocusWorkspace(id);
+    public Task<bool> PlatformAction(string kind, string target, string? argument, int value, CancellationToken ct) =>
+        Task.FromResult(kind == "desktop" && OperatingSystem.IsLinux() && Niri.Applies && Niri.StepWorkspace(value));
     public Task<IReadOnlyList<DeckMedia>> Media(CancellationToken ct) => Task.FromResult<IReadOnlyList<DeckMedia>>(media.Snapshot() is { } m
         ? [new("current", m.App, m.Title, m.Playing, m.PosMs, m.DurMs, m.CanSeek, false, false, false, "None")] : []);
     public Task<bool> MediaAction(string id, string action, long value, CancellationToken ct) =>

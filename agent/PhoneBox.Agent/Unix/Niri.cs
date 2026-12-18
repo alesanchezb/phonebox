@@ -1,0 +1,278 @@
+using System.Globalization;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace PhoneBox.Agent;
+
+/// <summary>
+/// niri, the scrollable-tiling Wayland compositor, through its IPC socket (<c>$NIRI_SOCKET</c>: one JSON request per
+/// line, one JSON reply per line). Wayland has no desktop-wide "window in front" or workspace query, so on niri these
+/// came back empty: "an app is in front" rules never held and the Virtual desktops widget did nothing. Now the event
+/// stream is watched while something asks (a rule, or a phone showing the widget) and stopped once nothing has for
+/// <see cref="IdleMs"/>; each event updates <see cref="NiriState"/>. Only app ids leave this class, never window titles.
+/// </summary>
+internal static class Niri
+{
+    /// <summary>How long after the last ask the event stream stays open.</summary>
+    internal const long IdleMs = 30_000;
+    /// <summary>How soon a stream that could not start or ended (niri restarted) is tried again.</summary>
+    internal const long RetryMs = 10_000;
+
+    private static readonly NiriState State = new();
+    private static readonly ChangeWatch Watch = new(StartStream, State.Apply, IdleMs, RetryMs, started: State.Reset);
+
+    static Niri() => AppDomain.CurrentDomain.ProcessExit += (_, _) => Watch.Dispose();
+
+    /// <summary>Whether this is a niri session the agent can reach (its socket is found).</summary>
+    public static bool Applies => SocketPath(Environment.GetEnvironmentVariable, Directory.GetFiles) is not null;
+
+    /// <summary>The app id of the focused window (<c>firefox</c>, <c>Alacritty</c>), or null.</summary>
+    public static string? FrontApp() => Ready() ? State.FrontApp : null;
+
+    /// <summary>niri's workspaces, every output's, with the apps open on each; empty off niri.</summary>
+    public static IReadOnlyList<DeckDesktop> Desktops() => Ready() ? State.Desktops() : [];
+
+    /// <summary>Focuses the workspace with this id (on whichever output it is), if niri still has it.</summary>
+    public static bool FocusWorkspace(long id) =>
+        State.HasWorkspace(id) && Handled(Request("""{"Action":{"FocusWorkspace":{"reference":{"Id":""" + id.ToString(CultureInfo.InvariantCulture) + "}}}}"));
+
+    /// <summary>The workspace above (-1) or below (1) on the focused output, as niri's own keys move.</summary>
+    public static bool StepWorkspace(int step) =>
+        step is -1 or 1 && Handled(Request(step < 0 ? """{"Action":{"FocusWorkspaceUp":{}}}""" : """{"Action":{"FocusWorkspaceDown":{}}}"""));
+
+    /// <summary>Asks for the stream (starting it when none runs) and waits briefly for niri's first full report.</summary>
+    private static bool Ready()
+    {
+        if (!Watch.Ask()) return false;
+        return State.WaitLoaded(TimeSpan.FromMilliseconds(300));
+    }
+
+    /// <summary>
+    /// The socket: <c>$NIRI_SOCKET</c> when it still exists, else the newest <c>niri.*.sock</c> in the runtime folder
+    /// (niri restarted and named a new one, which the agent's environment doesn't know). Null when there is none.
+    /// </summary>
+    internal static string? SocketPath(Func<string, string?> env, Func<string, string, string[]> files)
+    {
+        if (env("NIRI_SOCKET") is { Length: > 0 } named && File.Exists(named)) return named;
+        var runtime = env("XDG_RUNTIME_DIR") is { Length: > 0 } r ? r : $"/run/user/{Sh.Uid}";
+        try
+        {
+            return files(runtime, "niri.*.sock").OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
+        }
+        catch { return null; }
+    }
+
+    private static Socket? Connect()
+    {
+        if (SocketPath(Environment.GetEnvironmentVariable, Directory.GetFiles) is not { } path) return null;
+        var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        try
+        {
+            socket.Connect(new UnixDomainSocketEndPoint(path));
+            return socket;
+        }
+        catch
+        {
+            socket.Dispose();
+            return null;
+        }
+    }
+
+    /// <summary>One request on a connection of its own: niri's reply line, or null.</summary>
+    private static string? Request(string json)
+    {
+        try
+        {
+            using var socket = Connect();
+            if (socket is null) return null;
+            socket.ReceiveTimeout = socket.SendTimeout = 2000;
+            using var stream = new NetworkStream(socket, ownsSocket: false);
+            stream.Write(Encoding.UTF8.GetBytes(json + "\n"));
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            return reader.ReadLine();
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Whether niri answered <c>{"Ok":"Handled"}</c>.</summary>
+    internal static bool Handled(string? reply)
+    {
+        try { return reply is not null && JsonNode.Parse(reply) is JsonObject o && o["Ok"]?.GetValue<string>() == "Handled"; }
+        catch { return false; }
+    }
+
+    private static IDisposable? StartStream(Action<string> line, Action ended)
+    {
+        var socket = Connect();
+        if (socket is null) return null;
+        try
+        {
+            var stream = new NetworkStream(socket, ownsSocket: true);
+            stream.Write("\"EventStream\"\n"u8);
+            var reader = new StreamReader(stream, Encoding.UTF8);
+            new Thread(() =>
+            {
+                try { while (reader.ReadLine() is { } l) line(l); }
+                catch { }
+                finally { try { reader.Dispose(); } catch { } ended(); }
+            }) { IsBackground = true, Name = "PhoneBox niri events" }.Start();
+            // closing the socket ends the reader's ReadLine, so the thread ends with it
+            return new Closer(socket);
+        }
+        catch
+        {
+            socket.Dispose();
+            return null;
+        }
+    }
+
+    private sealed class Closer(Socket socket) : IDisposable
+    {
+        public void Dispose()
+        {
+            try { socket.Shutdown(SocketShutdown.Both); } catch { }
+            socket.Dispose();
+        }
+    }
+}
+
+/// <summary>
+/// niri's workspaces and windows as its event stream tells them: a full list first (<c>WorkspacesChanged</c>,
+/// <c>WindowsChanged</c>), then each change. Mirrors <c>EventStreamState</c> of niri's own IPC crate.
+/// </summary>
+internal sealed class NiriState
+{
+    /// <summary>Apps shown per workspace at most.</summary>
+    internal const int MaxApps = 6;
+
+    private readonly Lock _lock = new();
+    private readonly Dictionary<long, Workspace> _workspaces = [];
+    private readonly Dictionary<long, Window> _windows = [];
+    private long? _focusedWindow;
+    private bool _haveWorkspaces, _haveWindows;
+    private readonly ManualResetEventSlim _loaded = new(false);
+
+    private sealed record Workspace(long Id, int Index, string? Name, string? Output, bool Active, bool Focused, bool Urgent);
+    private sealed record Window(long Id, string? AppId, long? WorkspaceId);
+
+    /// <summary>A new stream starts from nothing: the last one's state may be stale.</summary>
+    public void Reset()
+    {
+        lock (_lock)
+        {
+            _workspaces.Clear(); _windows.Clear(); _focusedWindow = null;
+            _haveWorkspaces = _haveWindows = false;
+            _loaded.Reset();
+        }
+    }
+
+    public bool WaitLoaded(TimeSpan timeout) => _loaded.Wait(timeout);
+
+    public string? FrontApp
+    {
+        get { lock (_lock) return _focusedWindow is { } id && _windows.TryGetValue(id, out var w) && w.AppId is { Length: > 0 } app ? app : null; }
+    }
+
+    public bool HasWorkspace(long id) { lock (_lock) return _workspaces.ContainsKey(id); }
+
+    public IReadOnlyList<DeckDesktop> Desktops()
+    {
+        lock (_lock)
+        {
+            return _workspaces.Values
+                .OrderBy(w => w.Output, StringComparer.Ordinal).ThenBy(w => w.Index)
+                .Select(w => new DeckDesktop(w.Id, w.Index, w.Name, w.Output, w.Active, w.Focused, w.Urgent,
+                    _windows.Values.Where(x => x.WorkspaceId == w.Id).OrderBy(x => x.Id)
+                        .Select(x => ShortApp(x.AppId)).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).Take(MaxApps).ToArray()))
+                .ToArray();
+        }
+    }
+
+    /// <summary>An app id without its reverse-domain prefix: <c>org.gnome.Nautilus</c> → <c>Nautilus</c>.</summary>
+    internal static string? ShortApp(string? appId)
+    {
+        if (appId is not { Length: > 0 }) return null;
+        var dot = appId.LastIndexOf('.');
+        return dot >= 0 && dot < appId.Length - 1 && appId.Count(c => c == '.') >= 2 ? appId[(dot + 1)..] : appId;
+    }
+
+    /// <summary>Applies one line of the event stream; anything else (the stream's first reply, an event this doesn't
+    /// use, a line it can't read) changes nothing.</summary>
+    public void Apply(string line)
+    {
+        JsonObject? root;
+        try { root = JsonNode.Parse(line) as JsonObject; }
+        catch (JsonException) { return; }
+        if (root is null || root.Count != 1) return;
+        var (name, body) = root.First();
+        if (body is not JsonObject e) return;
+        lock (_lock)
+        {
+            switch (name)
+            {
+                case "WorkspacesChanged" when e["workspaces"] is JsonArray all:
+                    _workspaces.Clear();
+                    foreach (var w in all.OfType<JsonObject>().Select(ReadWorkspace).OfType<Workspace>()) _workspaces[w.Id] = w;
+                    _haveWorkspaces = true;
+                    break;
+                case "WorkspaceActivated" when Long(e["id"]) is { } id && _workspaces.TryGetValue(id, out var activated):
+                {
+                    var focused = e["focused"]?.GetValueKind() == JsonValueKind.True;
+                    foreach (var w in _workspaces.Values.ToArray())
+                    {
+                        var sameOutput = w.Output == activated.Output;
+                        _workspaces[w.Id] = w with
+                        {
+                            Active = w.Id == id || (!sameOutput && w.Active),
+                            Focused = focused ? w.Id == id : w.Focused,
+                        };
+                    }
+                    break;
+                }
+                case "WorkspaceUrgencyChanged" when Long(e["id"]) is { } id && _workspaces.TryGetValue(id, out var urgent):
+                    _workspaces[id] = urgent with { Urgent = e["urgent"]?.GetValueKind() == JsonValueKind.True };
+                    break;
+                case "WindowsChanged" when e["windows"] is JsonArray all:
+                    _windows.Clear();
+                    _focusedWindow = null;
+                    foreach (var o in all.OfType<JsonObject>())
+                    {
+                        if (ReadWindow(o) is not { } w) continue;
+                        _windows[w.Id] = w;
+                        if (o["is_focused"]?.GetValueKind() == JsonValueKind.True) _focusedWindow = w.Id;
+                    }
+                    _haveWindows = true;
+                    break;
+                case "WindowOpenedOrChanged" when e["window"] is JsonObject o && ReadWindow(o) is { } changed:
+                    _windows[changed.Id] = changed;
+                    if (o["is_focused"]?.GetValueKind() == JsonValueKind.True) _focusedWindow = changed.Id;
+                    break;
+                case "WindowClosed" when Long(e["id"]) is { } id:
+                    _windows.Remove(id);
+                    if (_focusedWindow == id) _focusedWindow = null;
+                    break;
+                case "WindowFocusChanged":
+                    _focusedWindow = Long(e["id"]);
+                    break;
+            }
+            if (_haveWorkspaces && _haveWindows) _loaded.Set();
+        }
+    }
+
+    private static Workspace? ReadWorkspace(JsonObject o) => Long(o["id"]) is { } id
+        ? new Workspace(id, (int)(Long(o["idx"]) ?? 0), Text(o["name"]), Text(o["output"]),
+            o["is_active"]?.GetValueKind() == JsonValueKind.True, o["is_focused"]?.GetValueKind() == JsonValueKind.True,
+            o["is_urgent"]?.GetValueKind() == JsonValueKind.True)
+        : null;
+
+    private static Window? ReadWindow(JsonObject o) =>
+        Long(o["id"]) is { } id ? new Window(id, Text(o["app_id"]), Long(o["workspace_id"])) : null;
+
+    private static long? Long(JsonNode? n) =>
+        n is JsonValue v && v.GetValueKind() == JsonValueKind.Number && v.TryGetValue<long>(out var l) ? l : null;
+
+    private static string? Text(JsonNode? n) =>
+        n is JsonValue v && v.GetValueKind() == JsonValueKind.String ? v.GetValue<string>() : null;
+}

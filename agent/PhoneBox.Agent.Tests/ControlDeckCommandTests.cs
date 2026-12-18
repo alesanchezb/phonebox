@@ -21,6 +21,10 @@ public sealed class ControlDeckCommandTests
         public bool DefaultDevice(string id,int? role=null){Writes.Add("default:"+id+":"+role);return true;}
         public IReadOnlyList<DeckMonitor> Monitors()=>[];
         public bool Brightness(string id,int value)=>false;
+        public IReadOnlyList<DeckDesktop> DesktopList=[new(4,2,null,"DP-1",false,false,false,["zen"])];
+        public readonly List<long> Focused=[];
+        public IReadOnlyList<DeckDesktop> Desktops()=>DesktopList;
+        public bool FocusDesktop(long id){Focused.Add(id);return true;}
         public IReadOnlyList<DeckItem> Plans=[];
         public IReadOnlyList<DeckItem> PowerPlans()=>Plans;
         public bool PlatformActionResult = true;
@@ -411,5 +415,43 @@ public sealed class ControlDeckCommandTests
         {
             try{Directory.Delete(dir,true);}catch{}
         }
+    }
+
+    // niri: the Virtual desktops widget lists the workspaces and focuses one by its id (Niri.Desktops / FocusWorkspace)
+    private const string DesktopsPage = ""","pages":[{"id":"desk","enabled":true,"widgets":[{"id":"d","type":"desktops"}]}]""";
+
+    [Fact]
+    public async Task AWorkspaceIsFocusedByItsIdOnlyWhileAVirtualDesktopsWidgetIsShown()
+    {
+        using (var without = new Fixture())
+        {
+            Assert.False((await without.Act("desktop", "4")).Ok);
+            Assert.Empty(without.Native.Focused);
+        }
+        using var f = new Fixture(configFields: DesktopsPage);
+        Assert.True((await f.Act("desktop", "4")).Ok);
+        Assert.False((await f.Act("desktop", "-4")).Ok);       // an id is a number, nothing else
+        Assert.False((await f.Act("desktop", "4; rm -rf")).Ok);
+        Assert.Equal([4L], f.Native.Focused);
+        Assert.DoesNotContain("platform:desktop", f.Native.Writes);
+    }
+
+    [Fact]
+    public async Task ThePreviousAndNextKeysStillStep()
+    {
+        using var f = new Fixture();
+        Assert.True((await f.Act("desktop", "", value: 1)).Ok);
+        Assert.False((await f.Act("desktop", "", value: 3)).Ok);
+        Assert.Equal(["platform:desktop"], f.Native.Writes);
+    }
+
+    [Fact]
+    public async Task TheWorkspacesAreInTheStateOnlyWhileAVirtualDesktopsWidgetIsShown()
+    {
+        static async Task<int> Listed(Fixture f) =>
+            System.Text.Json.JsonSerializer.SerializeToElement(await f.Deck.Snapshot(default)).GetProperty("desktops").GetArrayLength();
+        using (var without = new Fixture()) Assert.Equal(0, await Listed(without));
+        using var f = new Fixture(configFields: DesktopsPage);
+        Assert.Equal(1, await Listed(f));
     }
 }

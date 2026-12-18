@@ -124,6 +124,10 @@ public sealed partial class ControlDeck : BackgroundService
     /// control away. Turning it off is always allowed.</summary>
     /// <summary>Whether an enabled page holds a Power controls widget with "Show the hibernate button" enabled
     /// (off by default so existing layouts and unconfigured hibernates stay hidden).</summary>
+    /// <summary>Whether an enabled page holds a Virtual desktops widget: only then are the workspaces read (niri's event
+    /// stream) and may the phone focus one by its id; the previous / next buttons work as before.</summary>
+    internal static bool DesktopsShown(AgentConfig config) =>
+        config.Widgets(enabledPagesOnly: true).Any(w => w.Type == "desktops");
     internal static bool HibernateShown(AgentConfig config) =>
         config.Widgets(enabledPagesOnly: true).Any(w => w.Type == "power-controls" && w.Bool("showHibernate") == true);
     internal static bool EqualizerShown(AgentConfig config) =>
@@ -264,6 +268,7 @@ public sealed partial class ControlDeck : BackgroundService
             // now, not as they were before the media await above)
             monitors = BrightnessShown(_config.Get()) ? _monitors : _monitors.Select(m => m with { Brightness = null }).ToArray(),
             powerPlans = _plans, midi = _midi, hardwareLoading = _hardwareJob?.IsCompleted == false,
+            desktops = DesktopsShown(c) ? _native.Desktops() : [],
             actions = c.Controls.Actions.Where(a => a.Enabled).Select(Describe).ToArray(),
             shortcuts = c.Shortcuts.Select(DescribeShortcut),
             profiles = c.Controls.Profiles.Select(p => new DeckItem(p.Id, p.Label, "profile")),
@@ -441,7 +446,12 @@ public sealed partial class ControlDeck : BackgroundService
                         if (ok) lock (_state) { _brightnessSet[id] = value!.Value; _monitors = WithBrightnessSet(_monitors); }
                     }
                     break;
-                case "desktop": ok = value is -1 or 1 && await _native.PlatformAction("desktop", "", null, value.Value, ct); break;
+                case "desktop":
+                    // a workspace the widget listed, by its id; or the previous / next one
+                    ok = !string.IsNullOrEmpty(id)
+                        ? DesktopsShown(_config.Get()) && long.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var desktop) && _native.FocusDesktop(desktop)
+                        : value is -1 or 1 && await _native.PlatformAction("desktop", "", null, value.Value, ct);
+                    break;
                 case "power-plan":
                     var known = _native.PowerPlans();
                     if (!known.Any(p => p.Id == id)) { ok = false; break; }

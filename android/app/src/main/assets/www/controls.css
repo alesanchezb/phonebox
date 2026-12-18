@@ -146,3 +146,11 @@ html[data-theme="neumorphism"] .dev-servers .dev-card,html[data-theme="neumorphi
 .deck-app-output-picker::backdrop{background:#0009}
 .deck-app-output-options{display:grid;gap:6px;margin-top:12px}
 .deck-app-output-options>button{overflow-wrap:anywhere}
+/* Virtual desktops: the two keys stacked as before; with workspaces listed (niri) a card per workspace above them and
+   the keys side by side. The focused card is pressed (aria-pressed), the one shown on another screen outlined, an
+   urgent one amber. */
+.deck-desks-nav{display:flex;flex-direction:column;gap:8px;flex:none}.deck-has-desks>.deck-desks-nav{flex-direction:row}.deck-has-desks>.deck-desks-nav>.deck-button{flex:1;min-height:34px;padding:5px 8px}
+.deck-desks{gap:6px}.deck-desk-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px}.deck-desk-output{padding:0 2px;line-height:1.2}
+.deck-desk{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;min-width:0;min-height:52px;padding:6px 9px;text-align:start}
+.deck-desk-num{font-size:18px;font-weight:750;line-height:1.1;font-variant-numeric:tabular-nums}.deck-desk-apps{max-width:100%;font-size:11px;opacity:.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.deck-desk.is-active:not([aria-pressed=true]){border-color:#60a5fa80}.deck-desk.is-urgent{border-color:#fbbf24}

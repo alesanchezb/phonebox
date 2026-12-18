@@ -1173,6 +1173,43 @@ function equalizerView(box, options) {
   };
 }
 
+// Virtual desktops: the previous / next keys everywhere, as before. Where the computer lists its workspaces (niri), a
+// card per workspace above them, grouped by screen when there are several: its number (or name) and the apps open on
+// it, the focused one pressed, the one shown on another screen outlined; a tap focuses it by its id.
+function desktopsView(box) {
+  const list = h('div', 'deck-list deck-desks'); list.hidden = true;
+  const nav = h('div', 'deck-desks-nav', button(tp('← Desktop'), () => deckCommand('desktop', { value: -1 })),
+    button(tp('Desktop →'), () => deckCommand('desktop', { value: 1 })));
+  box.append(list, nav);
+  let signature = '';
+  return data => {
+    const desks = Array.isArray(data.desktops) ? data.desktops : [];
+    const next = JSON.stringify(desks);
+    if (next === signature) return;
+    signature = next;
+    list.hidden = !desks.length;
+    box.classList.toggle('deck-has-desks', desks.length > 0);
+    const outputs = [...new Set(desks.map(d => d.output || ''))];
+    const nodes = [];
+    for (const output of outputs) {
+      if (outputs.length > 1) nodes.push(h('div', 'deck-caption deck-desk-output', output));
+      const row = h('div', 'deck-desk-row');
+      for (const d of desks.filter(x => (x.output || '') === output)) {
+        const label = d.name || String(d.index), apps = (d.apps || []).join(' · ');
+        const card = button('', () => deckCommand('desktop', { id: d.id }), apps ? label + ': ' + apps : label);
+        card.classList.add('deck-desk');
+        card.classList.toggle('is-active', !!d.active);
+        card.classList.toggle('is-urgent', !!d.urgent);
+        card.setAttribute('aria-pressed', String(!!d.focused));
+        card.replaceChildren(h('span', 'deck-desk-num', label), h('span', 'deck-desk-apps', apps || '—'));
+        row.append(card);
+      }
+      nodes.push(row);
+    }
+    list.replaceChildren(...nodes);
+  };
+}
+
 export function registerDeckWidget(type, title, mode = type) {
   W[type] = {
     needs: ['tick'],
@@ -1211,7 +1248,7 @@ export function registerDeckWidget(type, title, mode = type) {
         const unmute = button(tp('Unmute microphones'), micsOn); unmute.hidden = true; box.append(unmute);
         render = data => { unmute.hidden = !(data.micsToUnmute > 0); };
       }
-      else if (mode === 'desktops') box.append(button(tp('← Desktop'), () => deckCommand('desktop', { value: -1 })), button(tp('Desktop →'), () => deckCommand('desktop', { value: 1 })));
+      else if (mode === 'desktops') render = desktopsView(box);
       else if (mode === 'system') box.append(button(tp('Lock'), () => deckCommand('lock')), button(tp('Display off'), () => deckCommand('monitor-off')));
       else if (mode === 'power') {
         const group = h('div', 'deck-power-grid'); box.append(group);
