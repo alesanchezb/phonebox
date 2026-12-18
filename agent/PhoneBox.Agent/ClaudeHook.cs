@@ -77,7 +77,7 @@ public static partial class ClaudeHook
     {
         var c = cfg.Get().Claude;
         if (!c.ReplyOnStop) return null;
-        if (c.OnlyWhenAway && Idle.Seconds() < 60) { approvals.Skipped("Claude Code", "the computer is in use (Only when I am away)"); return null; }
+        if (c.OnlyWhenAway && Idle.Seconds() < Idle.AwaySeconds) { approvals.Skipped("Claude Code", "the computer is in use (Only when I am away)"); return null; }
         var reply = await AskReplyAsync(input, c, approvals, sessions, aborted, machine);
         return reply is null ? null : new { decision = "block", reason = reply };
     }
@@ -141,7 +141,7 @@ public static partial class ClaudeHook
         // Claude Code's and Codex's own switches (Ask on the phone, Only when I am away); Cursor checks its own
         var c = cfg.Get().Claude;
         if (!(workBuddy?.PhoneApprovals ?? c.PhoneApprovals)) { approvals.Skipped(source, "Ask on the phone is off"); return null; }
-        if ((workBuddy?.OnlyWhenAway ?? c.OnlyWhenAway) && Idle.Seconds() < 60)
+        if ((workBuddy?.OnlyWhenAway ?? c.OnlyWhenAway) && Idle.Seconds() < Idle.AwaySeconds)
         { approvals.Skipped(source, "the computer is in use (Only when I am away)"); return null; }
         // Only Claude Code's hook asks for this (WorkBuddy shares this code), and only with "Answer Claude Code's questions
         // on the phone" on: a question with a clear shape is answered on the phone, and the answer goes back as
@@ -811,6 +811,9 @@ public static partial class ClaudeHook
 /// <summary>How long the PC's user has not touched the keyboard or mouse.</summary>
 public static class Idle
 {
+    /// <summary>The idle time from which the user counts as away (<i>Only when I am away</i>).</summary>
+    public const double AwaySeconds = 60;
+
     public static double Seconds()
     {
 #if WINDOWS
@@ -824,8 +827,7 @@ public static class Idle
             var m = System.Text.RegularExpressions.Regex.Match(io, @"""HIDIdleTime"" = (\d+)");
             return m.Success ? long.Parse(m.Groups[1].Value) / 1e9 : 0;
         }
-        // X11 only (xprintidle); on Wayland this reports 0, i.e. "at the PC"
-        return double.TryParse(Sh.Run("xprintidle")?.Trim(), out var ms) ? ms / 1000 : 0;
+        return LinuxIdle.Seconds();
 #endif
     }
 

@@ -1211,6 +1211,8 @@ MCP client ask one question on the paired phone. It works independently of the C
 
 4. If **Only when I am away from the PC** is on, turn it off and save before testing, or leave the
    keyboard and mouse idle for a full minute before the tool runs. Otherwise the question stays in chat.
+   On Linux the idle time comes from `xprintidle` on X11 and, on Wayland, from GNOME itself or from `swayidle`
+   (niri, Sway, Hyprland, KDE Plasma); a locked session counts as away. Without them the PC always counts as in use.
    Try “Use ask_on_phone to ask whether I prefer a grid or a list.” The **Local MCP** card is a
    question only. Choose one of up to six answers or type a reply if enabled. Existing chat questions
    stay in chat. The tool cannot grant permissions. On skip, timeout (at most 50 seconds), another

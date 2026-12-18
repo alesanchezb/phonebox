@@ -47,7 +47,7 @@ internal static class WorkBuddyElicitation
             approvals.Skipped("WorkBuddy", "No enabled AI sessions widget allows WorkBuddy phone approvals");
             return null;
         }
-        if (w.OnlyWhenAway && Idle.Seconds() < 60)
+        if (w.OnlyWhenAway && Idle.Seconds() < Idle.AwaySeconds)
         { approvals.Skipped("WorkBuddy", "the computer is in use (Only when I am away)"); return null; }
         // the question text: "message" in the engine's input shape
         if (Str(input, "message") is not { Length: > 0 } question)

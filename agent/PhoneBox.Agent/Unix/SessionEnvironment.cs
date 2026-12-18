@@ -67,7 +67,10 @@ internal sealed class SessionEnvironment(ILogger<SessionEnvironment> log) : Back
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
-        if (!OperatingSystem.IsLinux() || !NoDisplay(Environment.GetEnvironmentVariable)) return;
+        if (!OperatingSystem.IsLinux()) return;
+        // the idle time on Wayland is watched from the session's start: a watch started when something first asks
+        // cannot know how long the user was already away
+        if (!NoDisplay(Environment.GetEnvironmentVariable)) { LinuxIdle.Prime(); return; }
         var until = DateTime.UtcNow + WaitFor;
         DateTime? settleUntil = null;
         var taken = new List<string>();
@@ -81,6 +84,7 @@ internal sealed class SessionEnvironment(ILogger<SessionEnvironment> log) : Back
                 log.LogInformation("desktop session found after the agent started: took {Vars} from the user manager", string.Join(", ", taken));
                 settleUntil = DateTime.UtcNow + Settle;
                 taken.Clear();
+                LinuxIdle.Prime();
             }
             try { await Task.Delay(Every, ct); } catch (OperationCanceledException) { return; }
         }

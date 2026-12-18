@@ -225,7 +225,7 @@ public sealed class CopilotApprovalsTests : IDisposable
     public async Task AComputerInUseLetsCopilotAskWhenOnlyWhenAway()
     {
         // Idle is the machine's real idle time: a PC left alone for a minute is "away" and the request goes to the phone
-        if (Idle.Seconds() >= 60) return;
+        if (Idle.Seconds() >= Idle.AwaySeconds) return;
         var copilot = Make("""{"claude":{"phoneApprovals":true,"onlyWhenAway":true}}""");
         var id = Guid.NewGuid().ToString();
         copilot.Create(Body(id));

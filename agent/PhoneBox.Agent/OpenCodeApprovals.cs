@@ -185,7 +185,7 @@ public sealed class OpenCodeApprovals : BackgroundService
         foreach (var id in _expired.Where(id => !live.Contains(id) && !liveForms.Contains(id) && !RequestsUnread(id) && !FormsUnread(id)).ToList())
             _expired.Remove(id);
 
-        if (onlyWhenAway && Idle.Seconds() < 60) return; // the desktop prompt is right there; the phone is for away
+        if (onlyWhenAway && Idle.Seconds() < Idle.AwaySeconds) return; // the desktop prompt is right there; the phone is for away
 
         var now = _clock.GetUtcNow().ToUnixTimeMilliseconds();
         var expiresAt = now + Math.Clamp(timeoutSec, 10, 3600) * 1000L;

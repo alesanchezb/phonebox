@@ -212,7 +212,7 @@ internal sealed class PhoneQuestions(TimeProvider clock)
     internal async Task<string?> AskAsync(JsonElement args, ConfigStore cfg, ApprovalStore approvals, CancellationToken ct)
     {
         var settings = cfg.Get().Claude;
-        if (!settings.CodexQuestions || !settings.PhoneApprovals || (settings.OnlyWhenAway && Idle.Seconds() < 60)
+        if (!settings.CodexQuestions || !settings.PhoneApprovals || (settings.OnlyWhenAway && Idle.Seconds() < Idle.AwaySeconds)
             || args.ValueKind != JsonValueKind.Object || !ApprovalStore.PhoneConnected || ct.IsCancellationRequested)
             return null;
 

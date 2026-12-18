@@ -8,7 +8,8 @@
 #
 # Needs the .NET 10 SDK (https://dotnet.microsoft.com/download) and adb:
 #   Ubuntu/Debian: sudo apt install adb       Fedora: sudo dnf install android-tools       macOS: brew install android-platform-tools
-# Optional, for more widgets on Linux: playerctl (now playing), wireplumber or pulseaudio-utils (volume), xprintidle.
+# Optional, for more widgets on Linux: playerctl (now playing), wireplumber or pulseaudio-utils (volume), xprintidle (X11)
+# or swayidle (Wayland outside GNOME) for the idle time.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"

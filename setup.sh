@@ -13,7 +13,7 @@
 #   --serial <id>       the phone to use when several are connected (see "adb devices")
 #   --no-autostart      do not start PhoneBox at login
 #   --no-start          install only; do not start the agent
-#   --no-extras         do not offer the optional helpers (playerctl, xprintidle, rsvg-convert, nowplaying-cli ...)
+#   --no-extras         do not offer the optional helpers (playerctl, xprintidle, swayidle, rsvg-convert, nowplaying-cli ...)
 #   --version <x.y.z>   install this release instead of the latest
 #   --port <port>       the local port of the settings page and API (1024-65535, not one browsers refuse such as
 #                       6000), saved; phones are not affected
@@ -287,7 +287,14 @@ offer_extras() {
       case "$pm" in pacman) missing="$missing libpulse" ;; *) missing="$missing pulseaudio-utils" ;; esac
       reasons="$reasons, pactl (volume)"
     fi
-    if ! have xprintidle && [ -n "${DISPLAY:-}" ]; then missing="$missing xprintidle"; reasons="$reasons, xprintidle (idle time on X11)"; fi
+    # the idle time: xprintidle on X11. On Wayland an X11 DISPLAY is XWayland, which sees only X11 apps' input: GNOME
+    # answers itself, the other compositors (niri, Sway, Hyprland, KDE Plasma) are watched through swayidle
+    if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+      case "${XDG_CURRENT_DESKTOP:-}" in
+        *GNOME*) ;;
+        *) if ! have swayidle; then missing="$missing swayidle"; reasons="$reasons, swayidle (idle time on Wayland)"; fi ;;
+      esac
+    elif ! have xprintidle && [ -n "${DISPLAY:-}" ]; then missing="$missing xprintidle"; reasons="$reasons, xprintidle (idle time on X11)"; fi
     # most KDE and GNOME apps ship only an SVG icon; the agent draws it with rsvg-convert, else ImageMagick, whose
     # security policy may refuse SVG, so rsvg-convert is offered whenever it is missing
     if ! have rsvg-convert; then

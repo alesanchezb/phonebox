@@ -139,7 +139,7 @@ public sealed class CopilotApprovals(ConfigStore cfg, ApprovalStore approvals, S
             // "skipped" is not an approval: the bridge prints nothing and Copilot CLI asks in its own window, as the other
             // agents do when the phone is off, away or the user is at the computer
             if (!c.PhoneApprovals) { approvals.Skipped(Source, "Ask on the phone is off"); Finish(e, "skipped", null, "disabled"); return; }
-            if (c.OnlyWhenAway && Idle.Seconds() < 60) { approvals.Skipped(Source, "the computer is in use (Only when I am away)"); Finish(e, "skipped", null, "computer_in_use"); return; }
+            if (c.OnlyWhenAway && Idle.Seconds() < Idle.AwaySeconds) { approvals.Skipped(Source, "the computer is in use (Only when I am away)"); Finish(e, "skipped", null, "computer_in_use"); return; }
             if (!ApprovalStore.PhoneConnected) { approvals.Skipped(Source, "the phone is not connected"); Finish(e, "skipped", null, "no_phone"); return; }
 
             var ask = ClaudeHook.DecideAsync(request, cfg, approvals, sessions, e.Cts.Token, Source, null, false, timeoutSec);
