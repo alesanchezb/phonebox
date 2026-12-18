@@ -176,6 +176,27 @@ public sealed class NvidiaDemandTests
         Assert.True(monitor.PanelReading);
     }
 
+    // Linux read sysfs, and for Intel every process's fdinfo, every 2 s with no GPU widget anywhere
+    [Fact]
+    public void TheOsGpuReadingNeedsAPanelAndAGpuWidget()
+    {
+        var dir = Directory.CreateTempSubdirectory("pb-gpu-gate-");
+        try
+        {
+            var path = Path.Combine(dir.FullName, "config.json");
+            File.WriteAllText(path, """{"pages":[{"id":"p","widgets":[{"type":"clock"}]}]}""");
+            var store = new ConfigStore(path);
+            using var monitor = new SystemMonitor(NullLogger<SystemMonitor>.Instance, store);
+            Assert.False(monitor.GpuShown()); // no panel reads
+            monitor.Read();
+            Assert.False(monitor.GpuShown()); // a panel reads, but nothing on it shows the GPU
+
+            Assert.Null(store.Save("""{"pages":[{"id":"p","widgets":[{"type":"gpu"}]}]}"""));
+            Assert.True(monitor.GpuShown());
+        }
+        finally { dir.Delete(recursive: true); }
+    }
+
     // #1620: a computer without nvidia-smi tried it every 10 s while a GPU widget was on screen
     [Fact]
     public void AMissingNvidiaSmiIsTriedAgainOnlyAfterTenMinutes()

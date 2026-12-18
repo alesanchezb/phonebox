@@ -95,6 +95,9 @@ public sealed partial class SystemMonitor(ILogger<SystemMonitor> log, ConfigStor
     internal bool PanelReading =>
         Environment.TickCount64 - Volatile.Read(ref _lastRead) < (long)NvidiaDemand.ReadWindow.TotalMilliseconds;
 
+    /// <summary>Whether a panel reads the computer's state and an enabled page shows GPU data.</summary>
+    internal bool GpuShown() => PanelReading && (config is null || NvidiaDemand.WidgetShown(config.Get()));
+
     internal void PublishSample(PcSnapshot sample) =>
         _snap = sample with { Seq = ++_seq, RunId = _runId };
 
@@ -174,7 +177,7 @@ public sealed partial class SystemMonitor(ILogger<SystemMonitor> log, ConfigStor
     private async Task NvidiaLoop(CancellationToken ct)
     {
         bool Allowed() => config?.Get().NvidiaSmi != false;
-        bool Wanted() => Allowed() && PanelReading && (config is null || NvidiaDemand.WidgetShown(config.Get()));
+        bool Wanted() => Allowed() && GpuShown();
         var idle = new NvidiaIdle();
         var retry = new NvidiaRetry();
         IReadOnlyList<GpuInfo>? last = null; // the last reading: the names to show while the cards sleep
@@ -271,6 +274,16 @@ public sealed partial class SystemMonitor(ILogger<SystemMonitor> log, ConfigStor
         var failures = 0;
         while (!ct.IsCancellationRequested)
         {
+#if !WINDOWS
+            // Linux reads sysfs and, for Intel, every GPU client's fdinfo (a walk of every open file of every process):
+            // only while a panel shows GPU data, like nvidia-smi (#1474), and looked at again each second meanwhile
+            if (!GpuShown())
+            {
+                _osGpus = null;
+                await Task.Delay(TimeSpan.FromSeconds(1), ct);
+                continue;
+            }
+#endif
             try
             {
 #if WINDOWS
