@@ -128,6 +128,33 @@ public sealed partial class ControlDeck : BackgroundService
     /// stream) and may the phone focus one by its id; the previous / next buttons work as before.</summary>
     internal static bool DesktopsShown(AgentConfig config) =>
         config.Widgets(enabledPagesOnly: true).Any(w => w.Type == "desktops");
+
+    /// <summary>
+    /// Whether the workspaces' pictures are taken: a Virtual desktops widget on an enabled page has "previews" on, and
+    /// so has "Show this computer's screen" (<see cref="CameraConfig.Desktop"/>), the switch every picture of the
+    /// screen goes through. Which phone may fetch one is checked again per request (<see cref="DesktopPreview"/>).
+    /// </summary>
+    internal static bool DesktopPreviewsOn(AgentConfig config) => config.Cameras.Desktop && PreviewsAsked(config);
+
+    private static bool PreviewsAsked(AgentConfig config) =>
+        config.Widgets(enabledPagesOnly: true).Any(w => w.Type == "desktops" && w.Bool("previews") == true);
+
+    /// <summary>
+    /// GET /api/controls/desktop-preview: a workspace's latest picture, for a phone with a Virtual desktops widget whose
+    /// "previews" option is on, on a page it shows; under the screen's switches, as the Camera widget's screen: with
+    /// "Show this computer's screen" on, and over Wi-Fi only with "Also to a phone over Wi-Fi". Else a state the panel
+    /// explains: "unknown", "screen-off", "screen-wifi", or "none" (no picture yet).
+    /// </summary>
+    internal (int Status, byte[]? Jpeg, string? State) DesktopPreview(string? deviceId, string? id, CameraRoute route)
+    {
+        var cfg = _config.Get();
+        if (!long.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var workspace)
+            || !PanelWidgets.OnPagesOf(cfg, deviceId, "desktops").Any(w => w.Bool("previews") == true))
+            return (404, null, "unknown");
+        if (!cfg.Cameras.Desktop) return (403, null, "screen-off");
+        if (route == CameraRoute.Wifi && !cfg.Cameras.DesktopOverWifi) return (403, null, "screen-wifi");
+        return _native.DesktopPreview(workspace) is { Length: > 0 } jpeg ? (200, jpeg, null) : (404, null, "none");
+    }
     internal static bool HibernateShown(AgentConfig config) =>
         config.Widgets(enabledPagesOnly: true).Any(w => w.Type == "power-controls" && w.Bool("showHibernate") == true);
     internal static bool EqualizerShown(AgentConfig config) =>
@@ -268,7 +295,9 @@ public sealed partial class ControlDeck : BackgroundService
             // now, not as they were before the media await above)
             monitors = BrightnessShown(_config.Get()) ? _monitors : _monitors.Select(m => m with { Brightness = null }).ToArray(),
             powerPlans = _plans, midi = _midi, hardwareLoading = _hardwareJob?.IsCompleted == false,
-            desktops = DesktopsShown(c) ? _native.Desktops() : [],
+            desktops = DesktopsShown(c) ? _native.Desktops(DesktopPreviewsOn(c)) : [],
+            // the widget's pictures asked for, and whether the screen's switch lets them be taken
+            desktopPreviews = DesktopsShown(c) && PreviewsAsked(c) ? (c.Cameras.Desktop ? "on" : "screen-off") : null,
             actions = c.Controls.Actions.Where(a => a.Enabled).Select(Describe).ToArray(),
             shortcuts = c.Shortcuts.Select(DescribeShortcut),
             profiles = c.Controls.Profiles.Select(p => new DeckItem(p.Id, p.Label, "profile")),

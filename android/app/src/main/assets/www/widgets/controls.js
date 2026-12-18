@@ -1175,20 +1175,58 @@ function equalizerView(box, options) {
 
 // Virtual desktops: the previous / next keys everywhere, as before. Where the computer lists its workspaces (niri), a
 // card per workspace above them, grouped by screen when there are several: its number (or name) and the apps open on
-// it, the focused one pressed, the one shown on another screen outlined; a tap focuses it by its id.
-function desktopsView(box) {
+// it, the focused one pressed, the one shown on another screen outlined; a tap focuses it by its id. With the widget's
+// "previews" option each card also shows the workspace's latest picture (taken by the computer when that screen
+// changed, not a live view), fetched only when its stamp changes; the screen's switches are explained, as the Camera
+// widget explains them.
+function desktopsView(box, o) {
   const list = h('div', 'deck-list deck-desks'); list.hidden = true;
+  const note = h('div', 'deck-caption deck-desks-note'); note.hidden = true;
   const nav = h('div', 'deck-desks-nav', button(tp('← Desktop'), () => deckCommand('desktop', { value: -1 })),
     button(tp('Desktop →'), () => deckCommand('desktop', { value: 1 })));
-  box.append(list, nav);
-  let signature = '';
+  box.append(list, note, nav);
+  const shots = new Map(); // workspace id -> { stamp, url }
+  let signature = '', noteKey = '', refused = '';
+  const say = (key) => {
+    if (noteKey === key) return;
+    noteKey = key; note.hidden = !key; note.textContent = key ? t(key) : '';
+  };
+  const show = (id, url) => { for (const img of list.querySelectorAll('img.deck-desk-shot')) if (img.dataset.desk === String(id)) img.src = url; };
+  const fetchShot = (d) => {
+    const had = shots.get(d.id), entry = { stamp: d.preview, url: had?.url || '' };
+    shots.set(d.id, entry);
+    fetch(`${API}/controls/desktop-preview?id=${encodeURIComponent(d.id)}&v=${encodeURIComponent(d.preview)}`, { cache: 'no-store', headers: PANEL_HEADERS })
+      .then(async (r) => {
+        if (r.ok) { refused = ''; return r.blob(); }
+        const body = await r.json().catch(() => null);
+        if (body && (body.state === 'screen-off' || body.state === 'screen-wifi')) refused = body.state;
+        // asked again a little later: the switch may be turned on in the meantime
+        entry.stamp = null;
+        setTimeout(() => { signature = ''; }, 5000);
+        return null;
+      })
+      .then((blob) => {
+        say(refused === 'screen-wifi' ? 'w.camera.screenWifi' : refused === 'screen-off' ? 'w.camera.screenOff' : '');
+        if (!blob || shots.get(d.id) !== entry) return;
+        const url = URL.createObjectURL(blob);
+        if (had?.url) URL.revokeObjectURL(had.url);
+        entry.url = url;
+        show(d.id, url);
+      })
+      .catch(() => {});
+  };
   return data => {
     const desks = Array.isArray(data.desktops) ? data.desktops : [];
-    const next = JSON.stringify(desks);
+    const previews = o.previews === true;
+    if (previews && data.desktopPreviews === 'screen-off') say('w.camera.screenOff');
+    else if (!previews || !refused) say('');
+    const next = JSON.stringify(desks) + previews;
     if (next === signature) return;
     signature = next;
     list.hidden = !desks.length;
     box.classList.toggle('deck-has-desks', desks.length > 0);
+    const withShots = previews && desks.some(d => d.preview != null);
+    list.classList.toggle('deck-desks-shots', withShots);
     const outputs = [...new Set(desks.map(d => d.output || ''))];
     const nodes = [];
     for (const output of outputs) {
@@ -1201,12 +1239,27 @@ function desktopsView(box) {
         card.classList.toggle('is-active', !!d.active);
         card.classList.toggle('is-urgent', !!d.urgent);
         card.setAttribute('aria-pressed', String(!!d.focused));
-        card.replaceChildren(h('span', 'deck-desk-num', label), h('span', 'deck-desk-apps', apps || '—'));
+        const meta = h('span', 'deck-desk-meta', h('span', 'deck-desk-num', label), h('span', 'deck-desk-apps', apps || '—'));
+        if (withShots) {
+          // a picture is decoration: the card's label already says which workspace it is
+          const img = h('img', 'deck-desk-shot'); img.alt = ''; img.dataset.desk = String(d.id);
+          const known = shots.get(d.id);
+          if (known?.url) img.src = known.url;
+          card.classList.add('has-shot');
+          card.replaceChildren(img, meta);
+          if (d.preview != null && known?.stamp !== d.preview) fetchShot(d);
+        } else card.replaceChildren(meta);
         row.append(card);
       }
       nodes.push(row);
     }
     list.replaceChildren(...nodes);
+    // workspaces niri no longer has, or pictures no longer sent
+    for (const [id, entry] of shots) {
+      if (withShots && desks.some(d => d.id === id && d.preview != null)) continue;
+      if (entry.url) URL.revokeObjectURL(entry.url);
+      shots.delete(id);
+    }
   };
 }
 
@@ -1248,7 +1301,7 @@ export function registerDeckWidget(type, title, mode = type) {
         const unmute = button(tp('Unmute microphones'), micsOn); unmute.hidden = true; box.append(unmute);
         render = data => { unmute.hidden = !(data.micsToUnmute > 0); };
       }
-      else if (mode === 'desktops') render = desktopsView(box);
+      else if (mode === 'desktops') render = desktopsView(box, o);
       else if (mode === 'system') box.append(button(tp('Lock'), () => deckCommand('lock')), button(tp('Display off'), () => deckCommand('monitor-off')));
       else if (mode === 'power') {
         const group = h('div', 'deck-power-grid'); box.append(group);

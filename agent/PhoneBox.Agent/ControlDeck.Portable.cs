@@ -66,7 +66,9 @@ internal sealed class PortableDeckNative(
     public bool Brightness(string id, int value) => brightness?.Set(id, value) ?? false;
     public IReadOnlyList<DeckItem> PowerPlans() => [];
     /// <summary>niri's workspaces (its IPC socket); other desktops have no workspace list the agent can read.</summary>
-    public IReadOnlyList<DeckDesktop> Desktops() => OperatingSystem.IsLinux() && Niri.Applies ? Niri.Desktops() : [];
+    public IReadOnlyList<DeckDesktop> Desktops(bool previews = false) =>
+        OperatingSystem.IsLinux() && Niri.Applies ? Niri.Desktops(previews) : [];
+    public byte[]? DesktopPreview(long id) => OperatingSystem.IsLinux() ? Niri.Preview(id) : null;
     public bool FocusDesktop(long id) => OperatingSystem.IsLinux() && Niri.Applies && Niri.FocusWorkspace(id);
     public Task<bool> PlatformAction(string kind, string target, string? argument, int value, CancellationToken ct) =>
         Task.FromResult(kind == "desktop" && OperatingSystem.IsLinux() && Niri.Applies && Niri.StepWorkspace(value));

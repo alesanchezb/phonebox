@@ -170,6 +170,13 @@ whole desktop while the widget is on screen, at the rate set next to it, with a 
 everything on the screen reaches the phone, so it is off by default. It goes over USB only unless **Also to a phone
 over Wi-Fi** is on. The sound keeps playing on the computer.
 
+On Linux with niri the same two switches cover the **Virtual desktops** widget's pictures: with its **Show a picture
+of each workspace** option on, each workspace card shows that workspace as its screen last showed it. They are not a
+live view: `grim` takes one small picture of a screen once it has been still for a moment after a change (a workspace
+or window switch, a window opened, closed, moved or resized), only while a phone shows the widget, and keeps it in
+memory only. A workspace not shown since the agent started has no picture yet. grim leaves the clipboard alone and
+honours niri's `block-out-from "screen-capture"` window rules, so a window hidden from screenshots stays hidden here.
+
 With **Tap to enlarge** and **Control this computer from the enlarged picture** both on, the enlarged screen becomes the
 computer's mouse and keyboard. It plays as H.264 video (up to 1080p at 30 frames a second; the Android app decodes it
 itself for the lowest delay, other browsers use the page's video player, and a browser that has neither gets the

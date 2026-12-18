@@ -73,9 +73,10 @@ public sealed record DeckMedia(string Id, string Name, string Title, bool Playin
     bool CanSeek, bool CanShuffle, bool CanRepeat, bool Shuffle, string Repeat);
 public sealed record DeckMonitor(string Id, string Name, int? Brightness, int Width, int Height, int Hz);
 /// <summary>A workspace for the Virtual desktops widget: its id (what the phone sends back), its number on its output,
-/// its name if it has one, the output, and the apps open on it (app ids, shortened; never window titles).</summary>
+/// its name if it has one, the output, and the apps open on it (app ids, shortened; never window titles). With the
+/// widget's pictures on, <see cref="Preview"/> names its latest picture (a stamp that changes with it), null until one.</summary>
 public sealed record DeckDesktop(long Id, int Index, string? Name, string? Output, bool Active, bool Focused, bool Urgent,
-    IReadOnlyList<string> Apps);
+    IReadOnlyList<string> Apps, long? Preview = null);
 /// <summary>A control's answer. <see cref="Mics"/> and <see cref="Camera"/> are set only by "mics-camera-off" (and
 /// <see cref="Mics"/> by "mics-on"), so the phone can say in its own language what happened to each.</summary>
 public sealed record DeckResult(bool Ok, string? Error = null, string? Lease = null,
@@ -116,7 +117,9 @@ internal interface IDeckNative : IDisposable
     IReadOnlyList<DeckItem> PowerPlans();
     /// <summary>The workspaces with their apps, where the desktop can list them (niri); empty elsewhere, where the
     /// widget keeps only its previous / next buttons.</summary>
-    IReadOnlyList<DeckDesktop> Desktops() => [];
+    IReadOnlyList<DeckDesktop> Desktops(bool previews = false) => [];
+    /// <summary>The latest picture of a workspace from <see cref="Desktops"/> (a JPEG), or null.</summary>
+    byte[]? DesktopPreview(long id) => null;
     /// <summary>Focuses the workspace with this id from <see cref="Desktops"/>.</summary>
     bool FocusDesktop(long id) => false;
     Task<bool> PlatformAction(string kind, string target, string? argument, int value, CancellationToken ct);

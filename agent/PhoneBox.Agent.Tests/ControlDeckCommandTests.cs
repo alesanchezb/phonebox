@@ -23,7 +23,9 @@ public sealed class ControlDeckCommandTests
         public bool Brightness(string id,int value)=>false;
         public IReadOnlyList<DeckDesktop> DesktopList=[new(4,2,null,"DP-1",false,false,false,["zen"])];
         public readonly List<long> Focused=[];
-        public IReadOnlyList<DeckDesktop> Desktops()=>DesktopList;
+        public readonly List<bool> DesktopAsks=[];
+        public IReadOnlyList<DeckDesktop> Desktops(bool previews=false){DesktopAsks.Add(previews);return DesktopList;}
+        public byte[]? DesktopPreview(long id)=>id==4?[0xFF,0xD8,0xFF]:null;
         public bool FocusDesktop(long id){Focused.Add(id);return true;}
         public IReadOnlyList<DeckItem> Plans=[];
         public IReadOnlyList<DeckItem> PowerPlans()=>Plans;
@@ -453,5 +455,48 @@ public sealed class ControlDeckCommandTests
         using (var without = new Fixture()) Assert.Equal(0, await Listed(without));
         using var f = new Fixture(configFields: DesktopsPage);
         Assert.Equal(1, await Listed(f));
+    }
+
+    // the workspaces' pictures: the widget's "previews" option, then the screen's own switches, as the Camera widget's screen
+    private static string PreviewPages(bool previews, string cameras) =>
+        ""","pages":[{"id":"desk","enabled":true,"widgets":[{"id":"d","type":"desktops","options":{"previews":""" + (previews ? "true" : "false") + "}}]}],\"cameras\":" + cameras;
+
+    [Fact]
+    public void APictureNeedsTheOptionTheScreenSwitchAndOverWiFiItsOwnSwitch()
+    {
+        using (var off = new Fixture(configFields: PreviewPages(false, """{"desktop":true,"desktopOverWifi":true}""")))
+            Assert.Equal((404, null, "unknown"), off.Deck.DesktopPreview(null, "4", CameraRoute.Usb));
+        using (var screenOff = new Fixture(configFields: PreviewPages(true, """{"desktop":false}""")))
+            Assert.Equal((403, null, "screen-off"), screenOff.Deck.DesktopPreview(null, "4", CameraRoute.Usb));
+        using var f = new Fixture(configFields: PreviewPages(true, """{"desktop":true}"""));
+        Assert.Equal((403, null, "screen-wifi"), f.Deck.DesktopPreview(null, "4", CameraRoute.Wifi));
+        var (status, jpeg, _) = f.Deck.DesktopPreview(null, "4", CameraRoute.Usb);
+        Assert.Equal(200, status);
+        Assert.NotNull(jpeg);
+        Assert.Equal(200, f.Deck.DesktopPreview(null, "4", CameraRoute.Local).Status);
+        Assert.Equal((404, null, "none"), f.Deck.DesktopPreview(null, "5", CameraRoute.Usb));     // no picture yet
+        Assert.Equal((404, null, "unknown"), f.Deck.DesktopPreview(null, "-4", CameraRoute.Usb)); // an id is a number
+        using var wifi = new Fixture(configFields: PreviewPages(true, """{"desktop":true,"desktopOverWifi":true}"""));
+        Assert.Equal(200, wifi.Deck.DesktopPreview(null, "4", CameraRoute.Wifi).Status);
+    }
+
+    [Fact]
+    public async Task PicturesAreTakenOnlyWithTheOptionAndTheScreenSwitch()
+    {
+        static async Task<string?> PreviewsState(Fixture f) =>
+            System.Text.Json.JsonSerializer.SerializeToElement(await f.Deck.Snapshot(default)).GetProperty("desktopPreviews") is { ValueKind: System.Text.Json.JsonValueKind.String } v ? v.GetString() : null;
+        using (var plain = new Fixture(configFields: DesktopsPage))
+        {
+            Assert.Null(await PreviewsState(plain));
+            Assert.Equal([false], plain.Native.DesktopAsks);
+        }
+        using (var screenOff = new Fixture(configFields: PreviewPages(true, """{"desktop":false}""")))
+        {
+            Assert.Equal("screen-off", await PreviewsState(screenOff));
+            Assert.Equal([false], screenOff.Native.DesktopAsks);
+        }
+        using var on = new Fixture(configFields: PreviewPages(true, """{"desktop":true}"""));
+        Assert.Equal("on", await PreviewsState(on));
+        Assert.Equal([true], on.Native.DesktopAsks);
     }
 }

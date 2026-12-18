@@ -151,6 +151,11 @@ html[data-theme="neumorphism"] .dev-servers .dev-card,html[data-theme="neumorphi
    urgent one amber. */
 .deck-desks-nav{display:flex;flex-direction:column;gap:8px;flex:none}.deck-has-desks>.deck-desks-nav{flex-direction:row}.deck-has-desks>.deck-desks-nav>.deck-button{flex:1;min-height:34px;padding:5px 8px}
 .deck-desks{gap:6px}.deck-desk-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px}.deck-desk-output{padding:0 2px;line-height:1.2}
-.deck-desk{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;min-width:0;min-height:52px;padding:6px 9px;text-align:start}
+.deck-desk{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;min-width:0;min-height:52px;padding:6px 9px;text-align:start}.deck-desk-meta{display:flex;flex-direction:column;gap:2px;min-width:0;max-width:100%}
 .deck-desk-num{font-size:18px;font-weight:750;line-height:1.1;font-variant-numeric:tabular-nums}.deck-desk-apps{max-width:100%;font-size:11px;opacity:.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .deck-desk.is-active:not([aria-pressed=true]){border-color:#60a5fa80}.deck-desk.is-urgent{border-color:#fbbf24}
+/* With pictures: wider cards, the picture on top (its own proportions, no aspect-ratio: Chromium 80), the number and
+   apps on one line under it. A card waiting for its first picture keeps a dark placeholder of a screen's shape. */
+.deck-desks-shots .deck-desk-row{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}.deck-desk.has-shot{justify-content:flex-start;padding:5px;gap:5px}
+.deck-desk-shot{display:block;width:100%;height:auto;min-height:40px;border-radius:5px;background:#00000040}.deck-desk-shot:not([src]){height:0;padding-bottom:56.25%}
+.has-shot .deck-desk-meta{flex-direction:row;align-items:baseline;gap:6px;padding:0 3px}.has-shot .deck-desk-num{font-size:15px}.deck-desks-note{flex:none;text-align:center}

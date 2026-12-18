@@ -150,4 +150,109 @@ public sealed class NiriTests
         }
         finally { dir.Delete(true); }
     }
+
+    // ---- pictures ----
+
+    private sealed class Clock { public long Now = 10_000; }
+
+    [Fact]
+    public void AScreenIsCapturedOnceItHasBeenStillAfterAChange()
+    {
+        var state = Loaded();
+        var clock = new Clock();
+        var captured = new List<string>();
+        var shots = new NiriPreviews(state, o => { captured.Add(o); return [1, 2, 3]; }, () => clock.Now);
+
+        shots.Tick();                                   // first sight: not still yet
+        Assert.Empty(captured);
+        clock.Now += NiriPreviews.SettleMs;
+        shots.Tick();                                   // both screens, as the workspaces they show
+        Assert.Equal(["HDMI-A-1", "DP-1"], captured.Order().Reverse());
+        Assert.NotNull(shots.Stamp(3));
+        Assert.NotNull(shots.Stamp(2));
+        Assert.Null(shots.Stamp(4));                    // not shown since: no picture
+        var first = shots.Stamp(3);
+
+        clock.Now += 10_000;
+        shots.Tick();                                   // nothing changed: no new capture
+        Assert.Equal(2, captured.Count);
+
+        state.Apply("""{"WorkspaceActivated":{"id":4,"focused":true}}""");
+        shots.Tick();
+        clock.Now += 500;
+        shots.Tick();                                   // not still long enough
+        Assert.Equal(2, captured.Count);
+        clock.Now += NiriPreviews.SettleMs;
+        shots.Tick();
+        Assert.Equal(3, captured.Count);
+        Assert.Equal("HDMI-A-1", captured[^1]);
+        Assert.NotNull(shots.Stamp(4));                 // the picture is the newly shown workspace's
+        Assert.Equal(first, shots.Stamp(3));            // and the one it left keeps its last one
+        Assert.Equal([1, 2, 3], shots.Jpeg(4));
+    }
+
+    [Fact]
+    public void ACaptureDuringWhichTheScreenMovedOnIsDropped()
+    {
+        var state = Loaded();
+        var clock = new Clock();
+        var shots = new NiriPreviews(state, o =>
+        {
+            // the user switches while grim runs
+            if (o == "HDMI-A-1") state.Apply("""{"WorkspaceActivated":{"id":4,"focused":true}}""");
+            return [9];
+        }, () => clock.Now);
+        shots.Tick();
+        clock.Now += NiriPreviews.SettleMs;
+        shots.Tick();
+        Assert.Null(shots.Stamp(3));
+        Assert.Null(shots.Stamp(4));
+        Assert.NotNull(shots.Stamp(2));                 // the other screen did not move
+    }
+
+    [Fact]
+    public void WindowEventsMarkOnlyTheScreenTheyChange()
+    {
+        var state = Loaded();
+        long Version(string output) => state.Shown().Single(x => x.Output == output).Version;
+        var (dp, hdmi) = (Version("DP-1"), Version("HDMI-A-1"));
+        state.Apply("""{"WindowOpenedOrChanged":{"window":{"id":30,"app_id":"foot","workspace_id":2,"is_focused":false}}}""");
+        Assert.Equal((dp + 1, hdmi), (Version("DP-1"), Version("HDMI-A-1")));
+        state.Apply("""{"WindowLayoutsChanged":{"changes":[[10,{"tile_size":[100.0,100.0]}]]}}""");
+        Assert.Equal(hdmi + 1, Version("HDMI-A-1"));
+        state.Apply("""{"WindowOpenedOrChanged":{"window":{"id":30,"app_id":"foot","workspace_id":3,"is_focused":false}}}"""); // moved across
+        Assert.Equal((dp + 2, hdmi + 2), (Version("DP-1"), Version("HDMI-A-1")));
+        state.Apply("""{"WindowClosed":{"id":30}}""");
+        Assert.Equal(hdmi + 3, Version("HDMI-A-1"));
+        state.Apply("""{"WorkspaceActiveWindowChanged":{"workspace_id":2,"active_window_id":11}}""");
+        Assert.Equal(dp + 3, Version("DP-1"));
+    }
+
+    [Fact]
+    public void PicturesOfGoneWorkspacesAndClearedOnesAreDropped()
+    {
+        var state = Loaded();
+        var clock = new Clock();
+        var shots = new NiriPreviews(state, _ => [7], () => clock.Now);
+        shots.Tick(); clock.Now += NiriPreviews.SettleMs; shots.Tick();
+        Assert.NotNull(shots.Stamp(2));
+        state.Apply("""{"WorkspacesChanged":{"workspaces":[{"id":3,"idx":1,"name":null,"output":"HDMI-A-1","is_urgent":false,"is_active":true,"is_focused":true}]}}""");
+        shots.Tick();
+        Assert.Null(shots.Stamp(2));
+        Assert.NotNull(shots.Stamp(3));
+        shots.Clear();
+        Assert.Null(shots.Stamp(3));
+        Assert.Null(shots.Jpeg(3));
+    }
+
+    [Fact]
+    public void OutputWidthsComeFromTheLogicalSizeOfEnabledOutputs()
+    {
+        var widths = Niri.OutputWidths("""{"Ok":{"Outputs":{"DP-1":{"name":"DP-1","logical":{"x":0,"y":0,"width":1920,"height":1080,"scale":1.0}},"eDP-1":{"name":"eDP-1","logical":null}}}}""");
+        Assert.Equal(1920, widths["DP-1"]);
+        Assert.False(widths.ContainsKey("eDP-1"));
+        Assert.Empty(Niri.OutputWidths(null));
+        Assert.Empty(Niri.OutputWidths("""{"Err":"x"}"""));
+        Assert.Empty(Niri.OutputWidths("nope"));
+    }
 }

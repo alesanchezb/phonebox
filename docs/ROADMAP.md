@@ -437,7 +437,8 @@ people who proposed or prototyped something are credited in the [changelog](../C
   for both widgets, including upright and tablet modes, and preserve the existing resize behavior.
 - **Direct virtual desktop selection** ([#1480](https://github.com/ersinkoc/phonebox/issues/1480)): consider a button per
   desktop once there is a supported way to list and select desktops on Windows. On Linux with niri the Virtual
-  desktops widget already shows a card per workspace (by screen, with its apps) and focuses it. The Shortcut widget can
+  desktops widget already shows a card per workspace (by screen, with its apps, and optionally its latest picture) and
+  focuses it. The Shortcut widget can
   launch a desktop-switching script that the user configures on the PC.
 
 - **Swipe lock fallback on wake** ([#1472](https://github.com/ersinkoc/phonebox/issues/1472)): when `wm dismiss-keyguard` leaves a swipe-only keyguard showing (Huawei

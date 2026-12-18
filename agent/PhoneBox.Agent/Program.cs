@@ -278,6 +278,14 @@ app.MapPost("/api/controls/command/{kind}", async (string kind, string? id, stri
 app.MapGet("/api/controls/listen", async (HttpRequest req, HttpResponse response, string? widget, ControlDeck deck, CancellationToken ct) =>
     await deck.Listen(req.Headers["X-PhoneBox-Device"].ToString(), widget, response, ct));
 app.MapPost("/api/controls/capture", (ControlDeck deck) => Results.Json(deck.CaptureProfile()));
+// Virtual desktops: a workspace's latest picture (niri), under the rules of ControlDeck.DesktopPreview
+app.MapGet("/api/controls/desktop-preview", (string? id, HttpRequest req, HttpResponse res, ControlDeck deck) =>
+{
+    var (status, jpeg, state) = deck.DesktopPreview(req.Headers["X-PhoneBox-Device"].ToString(), id, RouteOf(req));
+    res.Headers.CacheControl = "no-store";
+    res.Headers["X-Content-Type-Options"] = "nosniff";
+    return jpeg is null ? Results.Json(new { state }, statusCode: status) : Results.Bytes(jpeg, "image/jpeg");
+});
 app.MapGet("/api/controls/task-output/{id}", (string id, ControlDeck deck) => Results.Text(deck.TaskOutput(id), "text/plain"));
 app.MapGet("/api/controls/radio-logo", async (string? id, ControlDeck deck, HttpContext ctx, CancellationToken ct) =>
 {

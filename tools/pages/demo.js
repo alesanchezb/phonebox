@@ -681,17 +681,21 @@
       shortcuts: (c.shortcuts || []).map((x) => ({ id: x.id, name: x.label, kind: { 'builtin:keys': 'keys', 'builtin:text': 'text', 'builtin:macro': 'macro' }[x.cmd] || (String(x.cmd).startsWith('builtin:') ? 'shortcut' : 'app'), state: null, available: true })),
       profiles: (controls.profiles || []).map((x) => ({ id: x.id, name: x.label, kind: 'profile', state: null, available: true })),
       micsToUnmute: portable ? 0 : deck.audio.devices.filter((d) => d.direction === 'input' && deckReopen.has(d.id)).length,
-      // PortableDeckNative.Desktops on niri (__demoNiri), only while a Virtual desktops widget is on an enabled page
-      desktops: window.__demoNiri && c.pages.some((p) => p.enabled !== false && (p.widgets || []).some((w) => w.type === 'desktops'))
-        ? deckDesktops.map((d) => ({ ...d, apps: [...d.apps] })) : [],
+      // PortableDeckNative.Desktops on niri (__demoNiri), only while a Virtual desktops widget is on an enabled page; with
+      // its "previews" option and "Show this computer's screen" (ControlDeck.DesktopPreviewsOn) each names its picture
+      desktops: window.__demoNiri && deskWidgets(c).length
+        ? deckDesktops.map((d) => ({ ...d, apps: [...d.apps], preview: c.cameras?.desktop && deskWidgets(c).some((w) => w.options?.previews === true) ? d.shot : null })) : [],
+      desktopPreviews: deskWidgets(c).some((w) => w.options?.previews === true) ? (c.cameras?.desktop ? 'on' : 'screen-off') : null,
       equalizer: equalizerState() };
   }
-  // niri's workspaces as Niri.Desktops gives them: two screens, the focused workspace pressed, app ids only
+  const deskWidgets = (c) => c.pages.filter((p) => p.enabled !== false).flatMap((p) => p.widgets || []).filter((w) => w.type === 'desktops');
+  // niri's workspaces as Niri.Desktops gives them: two screens, the focused workspace pressed, app ids only; "shot" is
+  // the stamp of each one's picture (NiriPreviews), none yet for a workspace not shown since the agent started
   const deckDesktops = [
-    { id: 2, index: 1, name: null, output: 'DP-1', active: true, focused: false, urgent: false, apps: ['Alacritty'] },
-    { id: 5, index: 2, name: 'notes', output: 'DP-1', active: false, focused: false, urgent: true, apps: ['obsidian'] },
-    { id: 3, index: 1, name: null, output: 'HDMI-A-1', active: true, focused: true, urgent: false, apps: ['zen', 'Nautilus'] },
-    { id: 4, index: 2, name: null, output: 'HDMI-A-1', active: false, focused: false, urgent: false, apps: [] },
+    { id: 2, index: 1, name: null, output: 'DP-1', active: true, focused: false, urgent: false, apps: ['Alacritty'], shot: 101 },
+    { id: 5, index: 2, name: 'notes', output: 'DP-1', active: false, focused: false, urgent: true, apps: ['obsidian'], shot: 102 },
+    { id: 3, index: 1, name: null, output: 'HDMI-A-1', active: true, focused: true, urgent: false, apps: ['zen', 'Nautilus'], shot: 103 },
+    { id: 4, index: 2, name: null, output: 'HDMI-A-1', active: false, focused: false, urgent: false, apps: [], shot: null },
   ];
   const deckLeases = new Map();
   // ControlDeck._micsToReopen (#645): the microphones panic or "Mics off" closed while they were open; a held
@@ -880,6 +884,7 @@
         if (d.output === target.output) d.active = d.id === target.id;
         d.focused = d.id === target.id;
       });
+      target.shot = Math.max(...deckDesktops.map((d) => d.shot || 0)) + 1; // shown now: a new picture once still
     }
     else if (kind === 'power-arm' || kind === 'power') return { ok: false, error: 'Power controls are disabled in desktop settings' };
     else if (!['desktop', 'lock', 'monitor-off'].includes(kind)) return { ok: false, error: 'Unknown control' };
@@ -1617,6 +1622,19 @@
       const source = (c.cameras?.sources || []).find((s) => s.id === w?.options?.camera);
       if (!w || !c.cameras?.desktop || source?.kind !== 'desktop') return json({}, 404);
       return json({ displays: [{ w: 2560, h: 1440 }, { w: 1920, h: 1080 }] });
+    }
+    if (path === '/api/controls/desktop-preview') {
+      // ControlDeck.DesktopPreview: a widget with "previews" on, then the screen's switches (the demo's phone is on
+      // Wi-Fi when window.__demoTransport says so); a made-up screen in the workspace's colours
+      const c = await config(), d = deckDesktops.find((x) => String(x.id) === q.get('id'));
+      if (!deskWidgets(c).some((w) => w.options?.previews === true) || !d) return json({ state: 'unknown' }, 404);
+      if (!c.cameras?.desktop) return json({ state: 'screen-off' }, 403);
+      if (window.__demoTransport === 'wifi' && !c.cameras.desktopOverWifi) return json({ state: 'screen-wifi' }, 403);
+      if (d.shot == null) return json({ state: 'none' }, 404);
+      const hue = (d.id * 67 + d.shot * 13) % 360;
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270"><rect width="480" height="270" fill="hsl(${hue},25%,16%)"/>`
+        + d.apps.map((_, i) => `<rect x="${12 + i * 234}" y="12" width="222" height="246" rx="8" fill="hsl(${hue},35%,${30 + i * 8}%)"/>`).join('') + '</svg>';
+      return new Response(svg, { status: 200, headers: { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' } });
     }
     if (path === '/api/camera') {
       const c = await config();
