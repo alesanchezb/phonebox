@@ -444,17 +444,24 @@ internal sealed class NiriState
 /// <summary>
 /// The pictures of niri's workspaces: on each <see cref="Tick"/>, every screen whose view changed and has been still for
 /// <see cref="SettleMs"/> since is captured once, as the picture of the workspace it shows. A capture during which the
-/// screen moved on is dropped (it may show the next workspace) and taken again once the screen is still.
+/// screen moved on is dropped (it may show the next workspace) and taken again once the screen is still. A screen that
+/// never stays still on one workspace (a terminal whose title shows a spinner changes about once a second) is captured
+/// anyway once it has waited <see cref="MaxWaitMs"/>, so at most that often.
 /// </summary>
 internal sealed class NiriPreviews(NiriState state, Func<string, byte[]?> capture, Func<long> now)
 {
     /// <summary>How long a screen must stay unchanged before its picture is taken.</summary>
     internal const long SettleMs = 1500;
 
+    /// <summary>How long a screen that keeps changing on the same workspace waits before it is captured all the same.</summary>
+    internal const long MaxWaitMs = 10_000;
+
     private readonly Lock _lock = new();
     private readonly Dictionary<long, (byte[] Jpeg, long Stamp)> _shots = [];
     private readonly Dictionary<string, (long Version, long Since)> _seen = new(StringComparer.Ordinal);
     private readonly Dictionary<string, long> _taken = new(StringComparer.Ordinal);
+    // since when a screen has shown this workspace with a change not captured yet
+    private readonly Dictionary<string, (long Workspace, long Since)> _waiting = new(StringComparer.Ordinal);
     private long _stamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(); // not reused after a restart: a phone's cached picture never passes for a new one
 
     public void Tick()
@@ -462,23 +469,33 @@ internal sealed class NiriPreviews(NiriState state, Func<string, byte[]?> captur
         var t = now();
         foreach (var (output, workspace, version) in state.Shown())
         {
+            bool overdue;
             lock (_lock)
             {
+                if (_taken.TryGetValue(output, out var taken) && taken == version)
+                {
+                    _waiting.Remove(output);
+                    continue;
+                }
+                if (!_waiting.TryGetValue(output, out var waiting) || waiting.Workspace != workspace)
+                    _waiting[output] = waiting = (workspace, t);
+                overdue = t - waiting.Since >= MaxWaitMs;
                 if (!_seen.TryGetValue(output, out var seen) || seen.Version != version)
                 {
                     _seen[output] = (version, t);
-                    continue;
+                    if (!overdue) continue;
                 }
-                if (_taken.TryGetValue(output, out var taken) && taken == version) continue;
-                if (t - seen.Since < SettleMs) continue;
+                else if (t - seen.Since < SettleMs && !overdue) continue;
             }
             var jpeg = capture(output);
-            // the screen moved on while it was captured: the picture may show the next workspace
-            if (!state.Shown().Any(x => x.Output == output && x.Workspace == workspace && x.Version == version)) continue;
+            // the screen moved on while it was captured: the picture may show the next workspace. An overdue one keeps
+            // changing on its own, so only a switch to another workspace drops its picture
+            if (!state.Shown().Any(x => x.Output == output && x.Workspace == workspace && (x.Version == version || overdue))) continue;
             lock (_lock)
             {
                 // a failed capture is not retried until the screen changes again
                 _taken[output] = version;
+                _waiting.Remove(output);
                 if (jpeg is { Length: > 0 }) _shots[workspace] = (jpeg, ++_stamp);
             }
         }
@@ -493,6 +510,6 @@ internal sealed class NiriPreviews(NiriState state, Func<string, byte[]?> captur
     /// <summary>Drops every picture, and what was seen, so the next ask starts again from the screens as they are.</summary>
     public void Clear()
     {
-        lock (_lock) { _shots.Clear(); _seen.Clear(); _taken.Clear(); }
+        lock (_lock) { _shots.Clear(); _seen.Clear(); _taken.Clear(); _waiting.Clear(); }
     }
 }

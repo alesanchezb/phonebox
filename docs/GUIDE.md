@@ -174,7 +174,8 @@ On Linux with niri the same two switches cover the **Virtual desktops** widget's
 of each workspace** option on, each workspace card shows that workspace as its screen last showed it. They are not a
 live view: `grim` takes one small picture of a screen once it has been still for a moment after a change (a workspace
 or window switch, a window opened, closed, moved or resized), only while a phone shows the widget, and keeps it in
-memory only. A workspace not shown since the agent started has no picture yet. grim leaves the clipboard alone and
+memory only. A screen that never stays still (a terminal whose title shows a spinner changes about once a second) is
+taken anyway after 10 seconds, so at most that often. A workspace not shown since the agent started has no picture yet. grim leaves the clipboard alone and
 honours niri's `block-out-from "screen-capture"` window rules, so a window hidden from screenshots stays hidden here.
 
 With **Tap to enlarge** and **Control this computer from the enlarged picture** both on, the enlarged screen becomes the

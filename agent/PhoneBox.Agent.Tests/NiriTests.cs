@@ -212,6 +212,36 @@ public sealed class NiriTests
     }
 
     [Fact]
+    public void AScreenThatNeverStaysStillIsCapturedAtMostEveryMaxWait()
+    {
+        var state = Loaded();
+        var clock = new Clock();
+        var captured = new List<string>();
+        var shots = new NiriPreviews(state, o => { captured.Add(o); return [5]; }, () => clock.Now);
+        // a terminal on DP-1 whose title (a spinner) changes twice a second
+        void Spin() => state.Apply("""{"WindowOpenedOrChanged":{"window":{"id":11,"title":"⠋","app_id":"Alacritty","workspace_id":2,"is_focused":false}}}""");
+        int DpShots() => captured.Count(o => o == "DP-1");
+
+        for (var ms = 0L; ms < NiriPreviews.MaxWaitMs; ms += 500) { shots.Tick(); Spin(); clock.Now += 500; }
+        Assert.Equal(0, DpShots());                     // never still: no picture yet
+        Assert.Contains("HDMI-A-1", captured);          // the still screen did not wait
+        shots.Tick();
+        Assert.Equal(1, DpShots());                     // waited long enough: taken anyway
+        Assert.NotNull(shots.Stamp(2));
+
+        for (var ms = 500L; ms <= NiriPreviews.MaxWaitMs; ms += 500) { Spin(); clock.Now += 500; shots.Tick(); }
+        Assert.Equal(1, DpShots());                     // not again within a full wait
+        Spin(); clock.Now += 500; shots.Tick();
+        Assert.Equal(2, DpShots());
+
+        // a switch to another workspace just as the wait runs out starts it again: no picture mid-switch
+        for (var ms = 500L; ms < NiriPreviews.MaxWaitMs; ms += 500) { Spin(); clock.Now += 500; shots.Tick(); }
+        state.Apply("""{"WorkspaceActivated":{"id":5,"focused":false}}""");
+        clock.Now += 1000; shots.Tick();
+        Assert.Equal(2, DpShots());
+    }
+
+    [Fact]
     public void WindowEventsMarkOnlyTheScreenTheyChange()
     {
         var state = Loaded();
