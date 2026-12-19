@@ -197,6 +197,9 @@ public static class Lan
         || path == "/api/controls/spotify/library"
         || path == "/api/controls/plex/state" || path.StartsWithSegments("/api/controls/plex/action")
         || path == "/api/controls/state" || path == "/api/controls/levels" || path == "/api/controls/listen" || path.StartsWithSegments("/api/controls/radio-logo") || path.StartsWithSegments("/api/controls/command") || path.StartsWithSegments("/api/controls/obs")
+        // the Virtual desktops widget's picture of a niri workspace, asked by id: the agent serves it only for a widget with
+        // its previews option on, under the same "Show this computer's screen" switches as the Camera widget's screen
+        || path == "/api/controls/desktop-preview"
         || path.StartsWithSegments("/api/state") || path.StartsWithSegments("/api/config") || path.StartsWithSegments("/api/art")
         || path.StartsWithSegments("/api/media") || path.StartsWithSegments("/api/volume") || path.StartsWithSegments("/api/quotas")
         || path == "/api/stocks" || path == "/api/stocks/minutes"

@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http;
 using PhoneBox.Agent;
 using Xunit;
 
@@ -254,5 +255,16 @@ public sealed class NiriTests
         Assert.Empty(Niri.OutputWidths(null));
         Assert.Empty(Niri.OutputWidths("""{"Err":"x"}"""));
         Assert.Empty(Niri.OutputWidths("nope"));
+    }
+
+    [Fact]
+    public void ThePhoneMayAskForAWorkspacePictureOverWifiAndUsb()
+    {
+        // the phone's transports pass the same list; the picture itself is gated by the widget's option and the screen switches
+        var path = new PathString("/api/controls/desktop-preview");
+        Assert.True(Lan.AllowedOverLan(path));
+        Assert.True(UsbLink.Allowed("GET", path));
+        Assert.True(BrowserPanel.AllowedForBrowser(path, "GET"));
+        Assert.False(Lan.AllowedOverLan(new PathString("/api/controls/desktop-preview/4")));
     }
 }
