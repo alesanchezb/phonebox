@@ -84,6 +84,22 @@ chmod +x "$output/PhoneBoxAgent"
                 [publish] = self.published(root)
                 self.assertIn(f'--self-contained {contained} ', publish)
 
+    def test_a_runtime_the_previous_agent_carried_goes_when_the_computer_has_one(self):
+        # left behind, libhostfxr.so next to the agent makes the launcher ignore the computer's runtime
+        carried = ('libhostfxr.so', 'libcoreclr.so', 'System.Private.CoreLib.dll', 'Microsoft.AspNetCore.dll', 'createdump')
+        for name_, runtimes, gone in (('with 10', ASPNET_10, True), ('only 11', ONLY_11, False)):
+            with self.subTest(name_), tempfile.TemporaryDirectory(prefix='phonebox ') as tmp:
+                root = pathlib.Path(tmp)
+                app = root / 'PhoneBox 100%'
+                app.mkdir()
+                for name in carried + ('scrcpy-server',):
+                    (app / name).write_text('old', encoding='utf-8')
+                self.install('Linux', root, runtimes)
+                for name in carried:
+                    self.assertEqual((app / name).exists(), not gone, name)
+                self.assertTrue((app / 'scrcpy-server').exists())     # not the runtime's: kept either way
+                self.assertTrue((app / 'PhoneBoxAgent').exists())
+
     def test_macos_launch_agent_keeps_xml_metacharacters_in_paths(self):
         with tempfile.TemporaryDirectory(prefix='phonebox ') as tmp:
             root = pathlib.Path(tmp)

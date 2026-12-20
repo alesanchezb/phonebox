@@ -104,6 +104,19 @@ sleep 0.5
 
 echo "==> Installing to $app"
 mkdir -p "$app"
+# An agent that carried its own runtime leaves it here, and the launcher picks a runtime next to it before the
+# computer's: going back to one built against the computer's runtime (ASP.NET Core 10 installed since), that old
+# runtime's files go. Only those, and only the ones the new build lacks: anything else put here (a scrcpy-server) stays.
+if [ "$self_contained" = 0 ] && { [ -e "$app/libhostfxr.so" ] || [ -e "$app/libhostfxr.dylib" ]; }; then
+  echo "==> Removing the .NET runtime the previous agent carried"
+  for old in "$app"/*; do
+    name="$(basename "$old")"
+    { [ -f "$old" ] && [ ! -e "$tmp/$name" ]; } || continue
+    case "$name" in
+      lib*.so|lib*.dylib|System.*.dll|Microsoft.*.dll|mscorlib.dll|netstandard.dll|WindowsBase.dll|createdump) rm -f "$old" ;;
+    esac
+  done
+fi
 cp -R "$tmp/." "$app/"
 chmod +x "$app/PhoneBoxAgent"
 if [ "$os" = osx ]; then codesign --force --deep --sign - "$app/PhoneBoxAgent" >/dev/null 2>&1 || true; fi # macOS refuses unsigned binaries it has quarantined
