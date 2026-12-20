@@ -5,19 +5,22 @@
 #   ./scripts/install.sh --autostart     # ... and start it at login (systemd user service / launchd agent)
 #   ./scripts/install.sh --apk           # ... and install the panel app on the connected phone
 #   ./scripts/install.sh --serial <id>   # pick the phone when several devices are connected
+#   ./scripts/install.sh --self-contained  # the agent carries its own .NET runtime (chosen anyway when this computer
+#                                          # has no ASP.NET Core 10 runtime, e.g. after a rolling distro moved to .NET 11)
 #
-# Needs the .NET 10 SDK (https://dotnet.microsoft.com/download) and adb:
+# Needs the .NET 10 SDK or newer (https://dotnet.microsoft.com/download) and adb:
 #   Ubuntu/Debian: sudo apt install adb       Fedora: sudo dnf install android-tools       macOS: brew install android-platform-tools
 # Optional, for more widgets on Linux: playerctl (now playing), wireplumber or pulseaudio-utils (volume), xprintidle (X11)
 # or swayidle (Wayland outside GNOME) for the idle time.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-autostart=0; apk=0; serial=""
+autostart=0; apk=0; serial=""; self_contained=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --autostart) autostart=1 ;;
     --apk) apk=1 ;;
+    --self-contained) self_contained=1 ;;
     --serial)
       if [[ $# -lt 2 || -z $2 || $2 == -* ]]; then
         echo "--serial needs a value" >&2
@@ -26,7 +29,7 @@ while [ $# -gt 0 ]; do
       serial="$2"
       shift
       ;;
-    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
   shift
@@ -44,7 +47,22 @@ case "$(uname -m)" in
 esac
 rid="$os-$arch"
 
-command -v dotnet >/dev/null || { echo ".NET 10 SDK is required: https://dotnet.microsoft.com/download" >&2; exit 1; }
+command -v dotnet >/dev/null || { echo ".NET 10 SDK (or newer) is required: https://dotnet.microsoft.com/download" >&2; exit 1; }
+
+# The agent is built for .NET 10. Against this computer's runtime it stays small and gets that runtime's fixes, but it
+# cannot start without the ASP.NET Core 10 runtime: a newer SDK alone (a rolling distribution that moved on to .NET 11)
+# still builds it, and the agent would then fail at every start. So without that runtime it carries its own. The list is
+# read whole first: grep -q stops reading early, and with pipefail dotnet's broken pipe would fail the check.
+runtimes="$(dotnet --list-runtimes 2>/dev/null || true)"
+case "$runtimes" in
+  *"Microsoft.AspNetCore.App 10."*) ;;
+  *)
+    if [ "$self_contained" = 0 ]; then
+      echo "==> No ASP.NET Core 10 runtime on this computer: the agent carries its own"
+      self_contained=1
+    fi
+    ;;
+esac
 
 # the service files below need DOTNET_ROOT; Homebrew keeps the runtime in libexec, not next to the dotnet link
 if [ -z "${DOTNET_ROOT:-}" ]; then
@@ -58,7 +76,8 @@ fi
 echo "==> Building the agent ($rid)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-dotnet publish "$root/agent/PhoneBox.Agent" -c Release -f net10.0 -r "$rid" --self-contained false -o "$tmp" --nologo -v q
+if [ "$self_contained" = 1 ]; then contained=true; else contained=false; fi
+dotnet publish "$root/agent/PhoneBox.Agent" -c Release -f net10.0 -r "$rid" --self-contained "$contained" -o "$tmp" --nologo -v q
 app="$("$tmp/PhoneBoxAgent" --print-install-dir)"
 
 systemd_quote() {

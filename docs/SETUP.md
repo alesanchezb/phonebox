@@ -238,9 +238,12 @@ saved one. When the port is taken and the agent can't start to show its settings
   Updates* shows the running one. Run again with nothing ticked to turn *Start with Windows* off (a silent run with no
   `/TASKS=` or `/MERGETASKS=` leaves it as it is). The installer is not code-signed, and neither is the agent yet (see
   above), so SmartScreen may ask once: *More info › Run anyway*.
-- **From source** (for development): needs the [.NET 10 SDK](https://dotnet.microsoft.com/download) and `adb`. To build
-  the phone app it also needs **JDK 17** and **Android SDK Platform 35** (for example through Android Studio), with
-  `JAVA_HOME` set and `ANDROID_HOME` or `android/local.properties` (`sdk.dir`) pointing at the SDK.
+- **From source** (for development): needs the [.NET 10 SDK](https://dotnet.microsoft.com/download) (or newer) and
+  `adb`. To build the phone app it also needs **JDK 17** and **Android SDK Platform 35** (for example through Android
+  Studio), with `JAVA_HOME` set and `ANDROID_HOME` or `android/local.properties` (`sdk.dir`) pointing at the SDK. On
+  Linux and macOS, a computer without the ASP.NET Core 10 runtime (a rolling distribution such as Arch that moved on to
+  .NET 11) gets an agent that carries its own runtime, so it keeps starting after the next .NET update;
+  `--self-contained` asks for that anyway.
 
   ```powershell
   git clone https://github.com/ersinkoc/phonebox; cd phonebox
