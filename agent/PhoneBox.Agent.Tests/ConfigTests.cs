@@ -1345,6 +1345,19 @@ public class LanTests
     [InlineData("Bluetooth Device (Personal Area Network)", false, true)]
     [InlineData("Intel(R) Ethernet Controller I219-LM Ethernet", false, false)]
     [InlineData("Intel(R) Ethernet Controller I219-LM Ethernet", true, false)]
+    // Linux: the description is the interface name. Docker's and libvirt's bridges took places in the pairing list
+    [InlineData("docker0 docker0", false, true)]
+    [InlineData("br-d9a1c4e66c72 br-d9a1c4e66c72", false, true)]
+    [InlineData("vetheef39bb vetheef39bb", false, true)]
+    [InlineData("virbr0 virbr0", false, true)]
+    [InlineData("podman0 podman0", false, true)]
+    [InlineData("lxdbr0 lxdbr0", false, true)]
+    [InlineData("vboxnet0 vboxnet0", false, true)]
+    [InlineData("br-d9a1c4e66c72 br-d9a1c4e66c72", true, false)]   // one that carries the default route stays
+    [InlineData("wlan0 wlan0", false, false)]
+    [InlineData("enp4s0 enp4s0", false, false)]
+    [InlineData("br0 br0", false, false)]                           // a bridge the user made for the LAN
+    [InlineData("wg0 wg0", false, false)]                           // a VPN the phone may share
     public void VirtualAdaptersAreSkippedUnlessTheyCarryTheDefaultRoute(string desc, bool hasGateway, bool skip) =>
         Assert.Equal(skip, Lan.ShouldSkipAdapter(desc, hasGateway));
 }

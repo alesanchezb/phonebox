@@ -77,13 +77,14 @@ public static class WakeOnLan
     // eligible), so what separates them is their name: Windows adapter descriptions and Linux / macOS interface names.
     private static readonly string[] VpnNameParts =
         ["vpn", "wireguard", "wintun", "tailscale", "zerotier", "hamachi", "nordlynx", "anyconnect", "globalprotect", "pangp", "fortinet", "check point", "juniper"];
-    private static readonly System.Text.RegularExpressions.Regex VpnOrContainerName =
-        // veth is "veth" plus hex (veth12ab34) and nothing else: a looser "veth\w*" also matches the Hyper-V adapter "vEthernet"
-        new(@"\b(tun|tap|utun|wg)\d*\b|\b(docker|virbr)\w*|\bveth[0-9a-f]*\b|\bbr-[0-9a-f]{12}\b",
+    // the container names are Lan.IsContainerAdapter's, shared with the pairing list
+    private static readonly System.Text.RegularExpressions.Regex VpnName =
+        new(@"\b(tun|tap|utun|wg)\d*\b",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     internal static bool IsVpnOrContainerAdapter(string description) =>
-        VpnNameParts.Any(p => description.Contains(p, StringComparison.OrdinalIgnoreCase)) || VpnOrContainerName.IsMatch(description);
+        VpnNameParts.Any(p => description.Contains(p, StringComparison.OrdinalIgnoreCase)) || VpnName.IsMatch(description)
+        || Lan.IsContainerAdapter(description);
 
     /// <summary>True for a wired or Wi-Fi adapter with a private LAN address, a mask that leaves host bits, that is no VPN or container adapter and has no skip rule against it.</summary>
     public static bool IsEligible(NetworkInterfaceType type, string description, bool hasGateway, IPAddress address, IPAddress mask)

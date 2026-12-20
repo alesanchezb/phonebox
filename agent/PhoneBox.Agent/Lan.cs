@@ -168,15 +168,29 @@ public static class Lan
     }
 
     /// <summary>
-    /// Virtual adapters (Hyper-V, WSL, VMware, Bluetooth PAN) are skipped unless one owns an IPv4 default
-    /// gateway: a Hyper-V external switch takes over the physical NIC's address and route, so dropping it
-    /// would leave the pairing link with no usable host. Host-only and NAT virtual adapters have no
-    /// gateway, so they are skipped as before.
+    /// Virtual adapters (Hyper-V, WSL, VMware, Bluetooth PAN, and Linux container bridges: <see cref="IsContainerAdapter"/>)
+    /// are skipped unless one owns an IPv4 default gateway: a Hyper-V external switch takes over the physical NIC's
+    /// address and route, so dropping it would leave the pairing link with no usable host. Host-only and NAT virtual
+    /// adapters have no gateway, so they are skipped as before. A VPN (wg0, tun0) stays: a phone on it reaches the computer.
     /// </summary>
     internal static bool ShouldSkipAdapter(string desc, bool hasIpv4Gateway) =>
         !hasIpv4Gateway && (desc.Contains("Virtual", StringComparison.OrdinalIgnoreCase) || desc.Contains("vEthernet", StringComparison.OrdinalIgnoreCase)
             || desc.Contains("Hyper-V", StringComparison.OrdinalIgnoreCase) || desc.Contains("WSL", StringComparison.OrdinalIgnoreCase)
-            || desc.Contains("VMware", StringComparison.OrdinalIgnoreCase) || desc.Contains("Bluetooth", StringComparison.OrdinalIgnoreCase));
+            || desc.Contains("VMware", StringComparison.OrdinalIgnoreCase) || desc.Contains("Bluetooth", StringComparison.OrdinalIgnoreCase)
+            || IsContainerAdapter(desc));
+
+    /// <summary>
+    /// A Linux container or virtual machine bridge, or one end of a container's link, by its interface name: Docker
+    /// (<c>docker0</c>, <c>br-</c> and 12 hex digits for each compose network), <c>veth</c> pairs, libvirt (<c>virbr</c>),
+    /// Podman and CNI, LXC, LXD and Incus, VirtualBox host-only (<c>vboxnet</c>). Their 172.x and 192.168.122.x addresses
+    /// are this computer's alone: a phone never reaches it there, yet each one took a place in the pairing list.
+    /// </summary>
+    internal static bool IsContainerAdapter(string name) => ContainerName.IsMatch(name);
+
+    // veth is "veth" plus hex (veth12ab34) and nothing else: a looser "veth\w*" also matches the Hyper-V adapter "vEthernet"
+    private static readonly System.Text.RegularExpressions.Regex ContainerName =
+        new(@"\b(docker|virbr|podman|cni|lxcbr|lxdbr|incusbr|vboxnet)\w*|\bveth[0-9a-f]*\b|\bbr-[0-9a-f]{12}\b",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     public static bool Matches(string? header, string token)
     {
