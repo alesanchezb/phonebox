@@ -391,9 +391,9 @@ people who proposed or prototyped something are credited in the [changelog](../C
   LibreHardwareMonitor on Windows and `/proc/diskstats` plus hwmon (`nvme`, `drivetemp`) on Linux, offered to the
   Metric tile, Gauge and Chart like the other metrics, with the *Drive* option the Disk used metric already has (#1891).
 - **The computer's battery as a metric, Linux and macOS** ([#1885](https://github.com/ersinkoc/phonebox/issues/1885)): the
-  `pcbattery` metric shipped for Windows in [#1927](https://github.com/ersinkoc/phonebox/pull/1927). Left: Linux
-  (`/sys/class/power_supply/BAT*`) and macOS (`pmset -g batt`), read only while a widget shows it, and later feeding the
-  `battery-low` rule condition.
+  `pcbattery` metric shipped for Windows in [#1927](https://github.com/ersinkoc/phonebox/pull/1927), and for Linux from
+  `/sys/class/power_supply` (the computer's batteries, not a peripheral's; time left on battery from the draw). Left:
+  macOS (`pmset -g batt`), read only while a widget shows it, and later feeding the `battery-low` rule condition.
 - **Output Selection: an icon per output** ([#1622](https://github.com/ersinkoc/phonebox/issues/1622)): an optional icon for each output, from the built-in icon set
   or an uploaded picture (the key pictures' upload, limits and storage), set in the widget's options, with today's
   text as the fallback; strings in every language and a browser test.
