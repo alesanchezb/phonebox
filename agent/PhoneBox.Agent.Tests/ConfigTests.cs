@@ -115,6 +115,62 @@ public class ConfigTests
     }
 
     [Fact]
+    public void AnExtraClaudeFolderCanBeKeptOutOfTheQuotaCardsAndNormalizingKeepsThat()
+    {
+        string Dir(string name) => Path.Combine(Path.GetTempPath(), name); // fully qualified on every platform
+        var c = Load(JsonSerializer.Serialize(new { claude = new { extraCredentialDirs = new object[]
+        {
+            new { label = "remote", dir = Dir("remote"), noQuota = true },
+            new { label = "work", dir = Dir("work") },
+            new { label = "home", dir = Dir("home"), noQuota = false },
+        } } }));
+        Assert.True(c.Claude.ExtraCredentialDirs.Single(d => d.Label == "remote").NoQuota);
+        Assert.False(c.Claude.ExtraCredentialDirs.Single(d => d.Label == "work").NoQuota); // a missing value is off
+        Assert.False(c.Claude.ExtraCredentialDirs.Single(d => d.Label == "home").NoQuota); // so is an explicit false
+    }
+
+    [Fact]
+    public void AMalformedNoQuotaValueStaysOffAndDoesNotDiscardTheOtherSettings()
+    {
+        string Dir(string name) => Path.Combine(Path.GetTempPath(), name); // fully qualified on every platform
+        var c = Load(JsonSerializer.Serialize(new { claude = new { replyOnStop = true, extraCredentialDirs = new object[]
+        {
+            new { label = "text", dir = Dir("a"), noQuota = "true" },
+            new { label = "nothing", dir = Dir("b"), noQuota = (string?)null },
+            new { label = "number", dir = Dir("c"), noQuota = 1 },
+            new { label = "on", dir = Dir("d"), noQuota = true },
+        } } }));
+        Assert.True(c.Claude.ReplyOnStop); // the rest of the file is still read
+        Assert.Equal(["text", "nothing", "number", "on"], c.Claude.ExtraCredentialDirs.Select(d => d.Label));
+        Assert.Equal([false, false, false, true], c.Claude.ExtraCredentialDirs.Select(d => d.NoQuota));
+    }
+
+    [Fact]
+    public void NoQuotaIsOnlyWrittenWhenItIsOnSoSavedRowsKeepTheirShape()
+    {
+        var off = JsonSerializer.Serialize(new ClaudeCredentialDir { Label = "work", Dir = "/x" }, ConfigStore.WriteOpts);
+        var on = JsonSerializer.Serialize(new ClaudeCredentialDir { Label = "work", Dir = "/x", NoQuota = true }, ConfigStore.WriteOpts);
+        Assert.DoesNotContain("noQuota", off);
+        Assert.Contains("\"noQuota\": true", on);
+    }
+
+    [Fact]
+    public void WhenTwoRowsNameTheSameFolderNoQuotaFromEitherOneIsKept()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "claude-remote");
+        var other = Path.Combine(Path.GetTempPath(), "claude-other");
+        var c = Load(JsonSerializer.Serialize(new { claude = new { extraCredentialDirs = new object[]
+        {
+            new { label = "first", dir = folder },
+            new { label = "second", dir = folder + Path.DirectorySeparatorChar, noQuota = true }, // the same folder, spelled differently
+            new { label = "plain", dir = other },
+            new { label = "plain-again", dir = other },
+        } } }));
+        Assert.Equal(["first", "plain"], c.Claude.ExtraCredentialDirs.Select(d => d.Label)); // the first row's label and folder stay
+        Assert.Equal([true, false], c.Claude.ExtraCredentialDirs.Select(d => d.NoQuota));
+    }
+
+    [Fact]
     public void ExtraClaudeLabelsAreUniqueAndShortBecauseTheyMakeTheCardId()
     {
         string Dir(string name) => Path.Combine(Path.GetTempPath(), name); // fully qualified on every platform
@@ -488,6 +544,14 @@ public class ConfigTests
     }
 
     [Fact]
+    public void DisplayMinimizeButtonIsOffUntilTurnedOn()
+    {
+        Assert.False(Load("{}").Display.MinimizeButton);
+        Assert.True(Load("""{ "display": { "minimizeButton": true } }""").Display.MinimizeButton);
+        Assert.False(Load("""{ "display": { "minimizeButton": "true" } }""").Display.MinimizeButton);
+    }
+
+    [Fact]
     public void DisplayTapSoundIsOffUntilTurnedOn()
     {
         Assert.False(Load("{}").Display.TapSound);
@@ -621,6 +685,17 @@ public class ConfigTests
         Assert.Equal(expected, Load($$"""{ "display": { "finishToastSec": {{value}} } }""").Display.FinishToastSec);
     }
 
+    // #2076: the finished message as a banner (the default) or a full-screen card; anything else is the banner
+    [Theory]
+    [InlineData("{}", "banner")]
+    [InlineData("""{"display":{"finishStyle":"card"}}""", "card")]
+    [InlineData("""{"display":{"finishStyle":"banner"}}""", "banner")]
+    [InlineData("""{"display":{"finishStyle":"Card"}}""", "banner")]
+    [InlineData("""{"display":{"finishStyle":7}}""", "banner")]
+    [InlineData("""{"display":{"finishStyle":null}}""", "banner")]
+    public void FinishStyleIsBannerOrCard(string json, string expected) =>
+        Assert.Equal(expected, Load(json).Display.FinishStyle);
+
     // #1379: high-risk second tap stays on by default and reaches the phone through ToPublic
     [Fact]
     public void ConfirmHighRiskSecondTapDefaultsOnAndIsPublic()
@@ -629,6 +704,19 @@ public class ConfigTests
         Assert.False(Load("""{ "display": { "confirmHighRiskSecondTap": false } }""").Display.ConfirmHighRiskSecondTap);
         var display = JsonSerializer.SerializeToElement(Load("{}").ToPublic(), ConfigStore.WriteOpts).GetProperty("display");
         Assert.True(display.GetProperty("confirmHighRiskSecondTap").GetBoolean());
+    }
+
+    // New Year fireworks: on by default, a switch turns them off, and the phone reads it through ToPublic
+    [Fact]
+    public void NewYearShowDefaultsOnAndIsPublic()
+    {
+        Assert.True(Load("{}").Display.NewYearShow);
+        var display = JsonSerializer.SerializeToElement(Load("{}").ToPublic(), ConfigStore.WriteOpts).GetProperty("display");
+        Assert.True(display.GetProperty("newYearShow").GetBoolean());
+        var off = Load("""{ "display": { "newYearShow": false } }""");
+        Assert.False(off.Display.NewYearShow);
+        display = JsonSerializer.SerializeToElement(off.ToPublic(), ConfigStore.WriteOpts).GetProperty("display");
+        Assert.False(display.GetProperty("newYearShow").GetBoolean());
     }
 
     // #1666: pages in a ring stay off by default and reach the phone through ToPublic
@@ -1804,6 +1892,7 @@ public class SharedProvidersConfigTests
     [Theory]
     [InlineData("""["claude","bogus","grok"]""", new[] { "claude", "grok" })] // unknown ids are dropped
     [InlineData("""["opencode","ollama"]""", new[] { "opencode", "ollama" })] // OpenCode through CodexBar (#1295)
+    [InlineData("""["kilo"]""", new[] { "kilo" })] // Kilo through CodexBar (#1964)
     [InlineData("""["codex","codex","claude","codex"]""", new[] { "codex", "claude" })] // duplicates are removed
     [InlineData("null", new string[0])] // null becomes an empty list
     [InlineData("[]", new string[0])] // an empty list stays empty

@@ -1,7 +1,8 @@
 using PhoneBox.Agent;
 using Xunit;
+using Xunit.Abstractions;
 
-public sealed class PcBatteryTests
+public sealed class PcBatteryTests(ITestOutputHelper output)
 {
     [Theory]
     [InlineData(1, 9, 64, uint.MaxValue, "charging", null)]
@@ -36,94 +37,226 @@ public sealed class PcBatteryTests
         Assert.Equal(wanted, SystemMonitor.PcBatteryWanted(cfg));
     }
 
-    private static Dictionary<string, string> Supply(params string[] pairs) =>
-        pairs.Select(p => p.Split('=', 2)).ToDictionary(kv => kv[0], kv => kv[1]);
+    [Theory]
+    [InlineData(64, 100, true, "AC Power", -1, 64, "charging", null)]
+    [InlineData(100, 100, false, "AC Power", -1, 100, "plugged", null)]
+    [InlineData(17, 100, false, "Battery Power", 90, 17, "battery", 5400u)]
+    [InlineData(50, 100, false, "Battery Power", -1, 50, "battery", null)]
+    [InlineData(6116, 6699, false, "Battery Power", 0, 91, "battery", null)]
+    [InlineData(40, 100, false, "Other", 10, 40, null, null)]
+    public void ParsesMacPowerSourceReadings(int current, int max, bool isCharging, string? state, int timeToEmpty,
+        int percent, string? status, uint? remaining) =>
+        Assert.Equal(new PcBatteryReading(percent, status, remaining),
+            MacPowerSource.ParseMac(current, max, isCharging, state, timeToEmpty));
 
-    private static readonly Dictionary<string, string> Mains = Supply("type=Mains", "online=1");
-    private static readonly Dictionary<string, string> Unplugged = Supply("type=Mains", "online=0");
-
-    private static PcBatteryReading? Linux(params Dictionary<string, string>[] supplies) => SystemMonitor.ParseLinuxPcBattery(supplies);
+    [Theory]
+    [InlineData(50, 0)]
+    [InlineData(null, 100)]
+    [InlineData(50, null)]
+    public void MacPowerSourceRequiresPositiveMaxAndCurrentCapacity(int? current, int? max) =>
+        Assert.Null(MacPowerSource.ParseMac(current, max, false, "Battery Power", 30));
 
     [Fact]
-    public void ALaptopHeldAtItsChargeThresholdIsPluggedIn()
+    public void LinuxSingleBatteryDischargingComputesPercentAndSecondsFromEnergy()
     {
-        // a Lenovo with conservation mode: "Not charging" at 83 % on the charger, no draw
-        var battery = Supply("type=Battery", "present=1", "status=Not charging", "capacity=83",
-            "energy_now=29680000", "energy_full=35630000", "power_now=0");
-        Assert.Equal(new PcBatteryReading(83, "plugged", null), Linux(battery, Mains));
+        var bat0 = new Dictionary<string, string>
+        {
+            ["type"] = "Battery",
+            ["scope"] = "System",
+            ["present"] = "1",
+            ["status"] = "Discharging",
+            ["energy_now"] = "30000000",
+            ["energy_full"] = "60000000",
+            ["power_now"] = "15000000",
+        };
+        Assert.Equal(new PcBatteryReading(50, "battery", 7200u), LinuxPowerSupply.Parse([bat0]));
     }
 
     [Fact]
-    public void OnBatteryTheTimeLeftComesFromTheDraw()
+    public void LinuxTwoBatteriesSumByEnergy()
     {
-        var battery = Supply("type=Battery", "status=Discharging", "energy_now=20000000", "energy_full=40000000", "power_now=10000000");
-        Assert.Equal(new PcBatteryReading(50, "battery", 7200u), Linux(battery, Unplugged));
-        // a driver without energy values: charge over current, whatever the current's sign
-        var charge = Supply("type=Battery", "status=Discharging", "charge_now=3000000", "charge_full=4000000", "current_now=-1500000");
-        Assert.Equal(new PcBatteryReading(75, "battery", 7200u), Linux(charge));
-        // a draw too small to measure says nothing about the time left
-        var idle = Supply("type=Battery", "status=Discharging", "energy_now=20000000", "energy_full=40000000", "power_now=1000");
-        Assert.Equal(new PcBatteryReading(50, "battery", null), Linux(idle, Unplugged));
+        var bat0 = new Dictionary<string, string>
+        {
+            ["type"] = "Battery",
+            ["status"] = "Discharging",
+            ["energy_now"] = "10000000",
+            ["energy_full"] = "20000000",
+            ["power_now"] = "5000000",
+        };
+        var bat1 = new Dictionary<string, string>
+        {
+            ["type"] = "Battery",
+            ["status"] = "Full",
+            ["energy_now"] = "50000000",
+            ["energy_full"] = "80000000",
+            ["power_now"] = "15000000",
+        };
+        Assert.Equal(new PcBatteryReading(60, "battery", 10800u), LinuxPowerSupply.Parse([bat0, bat1]));
     }
 
     [Fact]
-    public void ChargingShowsNoTimeLeft()
+    public void LinuxFallsBackToChargeAndCurrent()
     {
-        var battery = Supply("type=Battery", "status=Charging", "energy_now=30000000", "energy_full=40000000", "power_now=20000000");
-        Assert.Equal(new PcBatteryReading(75, "charging", null), Linux(battery, Mains));
-        // a USB-C charger with no Mains supply still says Charging through the battery
-        Assert.Equal("charging", Linux(battery)?.Status);
+        var bat0 = new Dictionary<string, string>
+        {
+            ["type"] = "Battery",
+            ["status"] = "Discharging",
+            ["charge_now"] = "2500000",
+            ["charge_full"] = "5000000",
+            ["current_now"] = "1250000",
+        };
+        Assert.Equal(new PcBatteryReading(50, "battery", 7200u), LinuxPowerSupply.Parse([bat0]));
     }
 
     [Fact]
-    public void TwoBatteriesCountByTheirSize()
+    public void LinuxNegativeDischargeRateStillGivesTheTimeLeft()
     {
-        var small = Supply("type=Battery", "status=Discharging", "energy_now=10000000", "energy_full=20000000", "power_now=5000000");
-        var large = Supply("type=Battery", "status=Unknown", "energy_now=40000000", "energy_full=40000000", "power_now=0");
-        Assert.Equal(new PcBatteryReading(83, "battery", 36000u), Linux(small, large, Unplugged));
-        // without energy or charge values, the capacities' mean
-        Assert.Equal(60, Linux(Supply("type=Battery", "capacity=40"), Supply("type=Battery", "capacity=80"))?.Percent);
+        var bat0 = new Dictionary<string, string>
+        {
+            ["type"] = "Battery",
+            ["status"] = "Discharging",
+            ["charge_now"] = "2500000",
+            ["charge_full"] = "5000000",
+            ["current_now"] = "-1250000",
+        };
+        Assert.Equal(new PcBatteryReading(50, "battery", 7200u), LinuxPowerSupply.Parse([bat0]));
     }
 
     [Fact]
-    public void PeripheralAndAbsentBatteriesAreNotTheComputers()
+    public void LinuxBatteriesInDifferentUnitsAreAveragedFromTheirOwnPercentages()
     {
-        var mouse = Supply("type=Battery", "scope=Device", "status=Discharging", "capacity=12");
-        var empty = Supply("type=Battery", "present=0", "capacity=0");
-        Assert.Null(Linux(mouse, empty, Mains));
-        var laptop = Supply("type=Battery", "scope=System", "status=Full", "capacity=100");
-        // no Mains supply: a full battery is on the charger
-        Assert.Equal(new PcBatteryReading(100, "plugged", null), Linux(mouse, laptop));
-        Assert.Null(Linux(Supply("type=Battery", "status=Discharging")));            // no level at all
+        var bat0 = new Dictionary<string, string> { ["type"] = "Battery", ["status"] = "Discharging", ["energy_now"] = "10", ["energy_full"] = "20" };
+        var bat1 = new Dictionary<string, string> { ["type"] = "Battery", ["status"] = "Discharging", ["charge_now"] = "4", ["charge_full"] = "5" };
+        Assert.Equal(65, LinuxPowerSupply.Parse([bat0, bat1])!.Percent);
     }
 
     [Fact]
-    public void SuppliesAreReadThroughTheirLinksAndMissingValuesAreLeftOut()
+    public void LinuxAnIdleSecondBatteryStillGivesTheTimeLeft()
     {
-        if (OperatingSystem.IsWindows()) return; // a symbolic link needs Developer Mode there, and sysfs is Linux's
-        var root = Directory.CreateTempSubdirectory("pb-power-");
+        var bat0 = new Dictionary<string, string>
+            { ["type"] = "Battery", ["status"] = "Discharging", ["energy_now"] = "30000000", ["energy_full"] = "60000000", ["power_now"] = "10000000" };
+        var bat1 = new Dictionary<string, string>
+            { ["type"] = "Battery", ["status"] = "Full", ["energy_now"] = "30000000", ["energy_full"] = "30000000", ["power_now"] = "0" };
+        Assert.Equal(new PcBatteryReading(67, "battery", 21600u), LinuxPowerSupply.Parse([bat0, bat1]));
+    }
+
+    [Fact]
+    public void LinuxFallsBackToCapacityOnly()
+    {
+        var bat0 = new Dictionary<string, string>
+        {
+            ["type"] = "Battery",
+            ["status"] = "Discharging",
+            ["capacity"] = "73",
+        };
+        Assert.Equal(new PcBatteryReading(73, "battery", null), LinuxPowerSupply.Parse([bat0]));
+    }
+
+    [Fact]
+    public void LinuxIgnoresDeviceScopeBatteriesAlone()
+    {
+        var mouse = new Dictionary<string, string>
+        {
+            ["type"] = "Battery",
+            ["scope"] = "Device",
+            ["status"] = "Discharging",
+            ["capacity"] = "20",
+        };
+        Assert.Null(LinuxPowerSupply.Parse([mouse]));
+    }
+
+    [Fact]
+    public void LinuxMouseBatteryPlusSystemBatteryCountsOnlySystemBattery()
+    {
+        var mouse = new Dictionary<string, string>
+        {
+            ["type"] = "Battery",
+            ["scope"] = "Device",
+            ["status"] = "Charging",
+            ["capacity"] = "10",
+        };
+        var bat0 = new Dictionary<string, string>
+        {
+            ["type"] = "Battery",
+            ["status"] = "Discharging",
+            ["energy_now"] = "40000000",
+            ["energy_full"] = "50000000",
+            ["power_now"] = "10000000",
+        };
+        Assert.Equal(new PcBatteryReading(80, "battery", 14400u), LinuxPowerSupply.Parse([mouse, bat0]));
+    }
+
+    [Fact]
+    public void LinuxMainsOnlineWithNotChargingIsPlugged()
+    {
+        var ac = new Dictionary<string, string>
+        {
+            ["type"] = "Mains",
+            ["online"] = "1",
+        };
+        var bat0 = new Dictionary<string, string>
+        {
+            ["type"] = "Battery",
+            ["status"] = "Not charging",
+            ["capacity"] = "99",
+        };
+        Assert.Equal(new PcBatteryReading(99, "plugged", null), LinuxPowerSupply.Parse([ac, bat0]));
+    }
+
+    [Fact]
+    public void LinuxChargingDropsRemainingSeconds()
+    {
+        var bat0 = new Dictionary<string, string>
+        {
+            ["type"] = "Battery",
+            ["status"] = "Charging",
+            ["energy_now"] = "30000000",
+            ["energy_full"] = "60000000",
+            ["power_now"] = "15000000",
+        };
+        Assert.Equal(new PcBatteryReading(50, "charging", null), LinuxPowerSupply.Parse([bat0]));
+    }
+
+    [Fact]
+    public void LinuxReadParsesTempSysfsTree()
+    {
+        var root = Directory.CreateTempSubdirectory("phonebox-power-supply-");
         try
         {
-            var devices = root.CreateSubdirectory("devices");
-            var classDir = root.CreateSubdirectory("class");
-            var bat = devices.CreateSubdirectory("BAT0");
-            File.WriteAllText(Path.Combine(bat.FullName, "type"), "Battery\n");
-            File.WriteAllText(Path.Combine(bat.FullName, "status"), "Discharging\n");
-            File.WriteAllText(Path.Combine(bat.FullName, "capacity"), "41\n");
-            var ac = devices.CreateSubdirectory("AC");
-            File.WriteAllText(Path.Combine(ac.FullName, "type"), "Mains\n");
-            File.WriteAllText(Path.Combine(ac.FullName, "online"), "0\n");
-            // sysfs lists each supply as a link to its device's folder
-            File.CreateSymbolicLink(Path.Combine(classDir.FullName, "BAT0"), bat.FullName);
-            File.CreateSymbolicLink(Path.Combine(classDir.FullName, "AC"), ac.FullName);
+            var ac = Path.Combine(root.FullName, "AC");
+            Directory.CreateDirectory(ac);
+            File.WriteAllText(Path.Combine(ac, "type"), "Mains\n");
+            File.WriteAllText(Path.Combine(ac, "online"), "0\n");
 
-            var supplies = SystemMonitor.LinuxPowerSupplies(classDir.FullName);
-            Assert.Equal(2, supplies.Count);
-            Assert.Equal("Mains", supplies[0]["type"]);                                // in name order: AC, BAT0
-            Assert.False(supplies[1].ContainsKey("energy_now"));
-            Assert.Equal(new PcBatteryReading(41, "battery", null), SystemMonitor.ParseLinuxPcBattery(supplies));
-            Assert.Empty(SystemMonitor.LinuxPowerSupplies(Path.Combine(root.FullName, "missing")));
+            var mouse = Path.Combine(root.FullName, "hidpp_battery_0");
+            Directory.CreateDirectory(mouse);
+            File.WriteAllText(Path.Combine(mouse, "type"), "Battery\n");
+            File.WriteAllText(Path.Combine(mouse, "scope"), "Device\n");
+            File.WriteAllText(Path.Combine(mouse, "capacity"), "15\n");
+
+            var bat0 = Path.Combine(root.FullName, "BAT0");
+            Directory.CreateDirectory(bat0);
+            File.WriteAllText(Path.Combine(bat0, "type"), "Battery\n");
+            File.WriteAllText(Path.Combine(bat0, "present"), "1\n");
+            File.WriteAllText(Path.Combine(bat0, "status"), "Discharging\n");
+            File.WriteAllText(Path.Combine(bat0, "energy_now"), "24000000\n");
+            File.WriteAllText(Path.Combine(bat0, "energy_full"), "48000000\n");
+            File.WriteAllText(Path.Combine(bat0, "power_now"), "12000000\n");
+
+            Assert.Equal(new PcBatteryReading(50, "battery", 7200u), LinuxPowerSupply.Read(root.FullName));
         }
-        finally { root.Delete(recursive: true); }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void MacPowerSourceSmokeTest()
+    {
+        if (!OperatingSystem.IsMacOS()) return;
+        var reading = MacPowerSource.Read();
+        output.WriteLine($"MacPowerSource.Read() => {reading}");
+        if (reading is not null) Assert.InRange(reading.Percent, 0, 100);
     }
 }

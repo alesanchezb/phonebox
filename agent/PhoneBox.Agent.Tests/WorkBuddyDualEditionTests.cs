@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.Logging.Abstractions;
 using PhoneBox.Agent;
 using Xunit;
 
@@ -277,6 +278,40 @@ public sealed class WorkBuddyDualEditionTests : IDisposable
         Assert.Equal("workbuddy-ai:" + id, glRow.Id);
     }
 
+    /// <summary>The row lookup a hook card does: the input names no edition, so the
+    /// lookup checks both prefixes with CN first. A CN id answers on a CN-only
+    /// machine exactly as before; with both editions live, each edition's own
+    /// row is the one found (the bare id is the same, the prefix decides).
+    /// A non-WorkBuddy prefix (claude:) is matched as given, unchanged.</summary>
+    [Fact]
+    public void HookRowLookupSpansBothEditionsCnFirst()
+    {
+        const string id = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0";
+        var cnRow = new AgentSession("workbuddy:" + id, "workbuddy", "CN title", "CN title", "busy", null, 1, 1, UntitledName: "cn-ws");
+        var glRow = new AgentSession("workbuddy-ai:" + id, "workbuddy", "GL title", "GL title", "busy", null, 1, 1, UntitledName: "gl-ws");
+
+        // CN only (the single-edition machine): found exactly as before
+        Assert.Equal("CN title", WorkBuddyEdition.FindSession([cnRow], id, "workbuddy:")!.Name);
+
+        // Global only: found, where the old CN-only lookup answered nothing
+        Assert.Equal("GL title", WorkBuddyEdition.FindSession([glRow], id, "workbuddy:")!.Name);
+
+        // both editions live with the same bare id: CN wins whatever order the
+        // rows arrived in — the lookup order (CN first), not the feed order, decides
+        Assert.Equal("CN title", WorkBuddyEdition.FindSession([cnRow, glRow], id, "workbuddy:")!.Name);
+        Assert.Equal("CN title", WorkBuddyEdition.FindSession([glRow, cnRow], id, "workbuddy:")!.Name);
+
+        // neither edition carries the id: no row
+        Assert.Null(WorkBuddyEdition.FindSession([cnRow, glRow], "other", "workbuddy:"));
+        Assert.Null(WorkBuddyEdition.FindSession([], id, "workbuddy:"));
+
+        // a non-WorkBuddy row (Claude, Codex...) is never mistaken for a WorkBuddy chat,
+        // and its own prefix lookup is unchanged
+        var claude = new AgentSession("claude:sess-1", "claude", "Claude title", "Claude title", "busy", null, 1, 1);
+        Assert.Null(WorkBuddyEdition.FindSession([claude], id, "workbuddy:"));
+        Assert.Equal("Claude title", WorkBuddyEdition.FindSession([claude], "sess-1", "claude:")!.Name);
+    }
+
     /// <summary>The Global edition's own usage: the same bare id read through the Global
     /// read answers from the Global projects tree, not the CN one.</summary>
     [Fact]
@@ -293,6 +328,47 @@ public sealed class WorkBuddyDualEditionTests : IDisposable
         Assert.True(cn.Found && gl.Found);
         Assert.Equal(1, cn.Usage!.AllTime.Credit);
         Assert.Equal(7, gl.Usage!.AllTime.Credit);
+    }
+
+    /// <summary>The edition list the phone's badge and filter gate on: both
+    /// folders answer both ids, one folder answers one, neither answers an
+    /// empty list — the "no edition UI" shape a single-edition machine reads.</summary>
+    [Fact]
+    public void EditionsListsTheFoldersThatExist()
+    {
+        // the fresh temp home has neither folder: the empty answer
+        Assert.Empty(WorkFeed.Editions(_home));
+
+        // one edition installed: exactly its id, and the single-edition
+        // machine's list is the phone's signal to draw no edition UI
+        Directory.CreateDirectory(Path.Combine(_home, ".workbuddy"));
+        Assert.Equal(["cn"], WorkFeed.Editions(_home));
+
+        // the Global folder beside it: both, CN first (the stable order
+        // the phone's own filter labels rely on)
+        Directory.CreateDirectory(Path.Combine(_home, ".workbuddy-ai"));
+        Assert.Equal(["cn", "global"], WorkFeed.Editions(_home));
+
+        // the list carries ids, never paths: the home folder stays on this computer
+        Assert.DoesNotContain(WorkFeed.Editions(_home), e => e.Contains("/") || e.Contains("\\"));
+    }
+
+    /// <summary>The work feed carries the editions beside the switches: a
+    /// two-edition machine's frame answers both, so the phone can show the
+    /// badge and the filter only there.</summary>
+    [Fact]
+    public void TheWorkFeedCarriesTheEditions()
+    {
+        Directory.CreateDirectory(Path.Combine(_home, ".workbuddy"));
+        Directory.CreateDirectory(Path.Combine(_home, ".workbuddy-ai"));
+        var monitor = new SessionMonitor(NullLogger<SessionMonitor>.Instance, new ConfigStore(Path.Combine(_home, "config.json")));
+        var json = JsonSerializer.Serialize(WorkFeed.Build(monitor, new GitHubMonitor(NullLogger<GitHubMonitor>.Instance),
+            new WorkBuddyConfig(), hookInstalled: false, homeDir: _home),
+            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        var wb = JsonDocument.Parse(json).RootElement.GetProperty("workbuddy");
+        Assert.Equal(["cn", "global"], wb.GetProperty("editions").EnumerateArray().Select(e => e.GetString()).ToArray());
+        // and no path of either folder leaks: the ids are all the phone gets
+        Assert.DoesNotContain(".workbuddy", json);
     }
 
     // ── fixtures ──

@@ -232,6 +232,9 @@ public static class Lan
         || path == "/api/bambu/camera"
         // the OctoPrint printer widget: the printers' names, connection states and print states (read-only; /api/octoprint/test stays local)
         || path == "/api/octoprint"
+        // the TrueNAS widget: the servers' names, connection states, system, pools and live figures (read-only; never the
+        // address, the user or the key; /api/truenas/test stays local)
+        || path == "/api/truenas"
         // the Website status widget: each site's id, name and last result (read-only; never the address; /api/websites/test stays local)
         || path == "/api/websites"
         // the Task board widget: card titles, due dates, board, list and label names (read-only; never the key, the token or a
@@ -249,6 +252,9 @@ public static class Lan
         // the Computer time widget: the totals and the top apps' names that one widget shows (read-only; off unless switched
         // on in Settings). The list of all recorded apps and Clear, /api/computer-time/apps and /clear, stay local
         || path == "/api/computer-time"
+        // the Numpad widget: one of its 17 fixed keypad key ids, pressed only for a Numpad widget on an enabled page of
+        // this phone with its own control option on (the agent checks both and maps the id to the key)
+        || path.StartsWithSegments("/api/numpad")
         // the phone app's own update for a phone without a USB data connection (#1274): the APK of the latest release, as
         // checked against its SHA256SUMS, only for an Android app older than it. No parameters, so nothing else is served
         || path == "/api/app/apk"

@@ -69,7 +69,16 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
     private readonly ConcurrentDictionary<string, (DateTime LastWrite, long Length, CodexDetails Details)> _codexDetails = new();
     // the rows and the extra Claude Code folder each was read from (session id -> folder), published together so a
     // conversation is read from the folder that produced its row
-    private sealed record Published(IReadOnlyList<AgentSession> Sessions, IReadOnlyDictionary<string, string> ExtraDirs);
+    private sealed record Published(IReadOnlyList<AgentSession> Sessions, IReadOnlyDictionary<string, string> ExtraDirs,
+        IReadOnlyDictionary<string, OpenCodeApprovals.ServiceInfo>? OpenCodeSources = null, bool WatchWsl = false);
+
+    // Resolve against one poll. A database-only row has no service; never try its id against other services.
+    internal OpenCodeApprovals.ServiceInfo? OpenCodeSource(string id, bool watchWsl)
+    {
+        var p = _pub;
+        return p.WatchWsl == watchWsl && p.Sessions.Any(s => s.Tool == "opencode" && s.Id == id)
+            ? p.OpenCodeSources?.GetValueOrDefault(id) : null;
+    }
     private volatile Published _pub = new([], new Dictionary<string, string>());
     // per sessions root: ~/.codex's and each extra Codex home's
     private readonly ConcurrentDictionary<string, (long Next, string[] Files)> _codexDiscovery = new();
@@ -178,11 +187,14 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
             }
             // OpenCode sessions are off until Settings › General › "Show OpenCode sessions" is enabled; while off,
             // the service is not read at all — not even the every-2-seconds GET.
+            var sources = new Dictionary<string, OpenCodeApprovals.ServiceInfo>();
+            var watchWsl = false;
             if (config?.Get().OpenCode.Sessions == true)
             {
                 var opencode = config!.Get().OpenCode;
                 var fromService = new List<AgentSession>();
-                try { fromService = await OpenCodeSessions.ReadAsync(log, ct, wslEnabled: opencode.WatchWsl, titles: opencode.ShareSessionTitles); }
+                watchWsl = opencode.WatchWsl;
+                try { fromService = await OpenCodeSessions.ReadAsync(log, ct, wslEnabled: watchWsl, titles: opencode.ShareSessionTitles, sources: sources); }
                 catch (Exception ex) { log.LogDebug("opencode sessions: {Msg}", ex.Message); }
                 list.AddRange(fromService);
                 // OpenCode run in a terminal has no service to ask: its sessions come from its own database instead.
@@ -312,7 +324,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
             catch (Exception ex) { log.LogDebug("copilot sessions: {Kind}", ex.GetType().Name); }
             list.AddRange(copilotRows);
             list.AddRange(wslRows);
-            _pub = new(list, extraDirs);
+            _pub = new(list, extraDirs, sources, watchWsl);
             ClaudeTranscript.Trim(list.Where(s => s.Tool == "claude").Select(s => s.Id["claude:".Length..]), config?.Get().Claude.ShareConversation ?? false);
             KiroTranscript.Trim(list.Where(s => s.Tool == "kiro").Select(s => s.Id["kiro:".Length..]), config?.Get().Kiro.ShareConversation ?? false);
             await Task.Delay(2000, ct);
@@ -421,7 +433,12 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
     /// as a healthy one. A dead process's file is dropped, as before. When a future
     /// WorkBuddy writes a "status" (or "outcome") string there, a known state
     /// (working/completed/stopped/failed) is used as it is and any other word is
-    /// judged by the heartbeat — nothing is taken at its word.
+    /// judged by the heartbeat — nothing is taken at its word. And because no file
+    /// written today names a state at all, the chat's own transcript settles the
+    /// turn when the file cannot: quiet past 90 s and ending in a turn's own last
+    /// word, it reads completed or failed — the same words the no-status-file
+    /// fallback rows carry — while a transcript that says nothing leaves the
+    /// heartbeat's word (busy, or unknown on a quiet one) standing.
     /// </summary>
     internal static IEnumerable<AgentSession> ReadWorkBuddy(string? homeDir = null, Func<int, bool>? isAlive = null, long? nowMs = null, bool titles = false,
         WorkBuddyEdition? edition = null)
@@ -507,6 +524,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
                 // Nothing is invented while no field is there: a heartbeat over 90 s with
                 // no outcome reads "unknown".
                 var outcome = Str(root, "status") ?? Str(root, "outcome");
+                var fielded = outcome is not null;
                 // a future version may name states we have never seen ("waiting"…): a word
                 // outside the known set says nothing on its own, so it is judged by the
                 // heartbeat's freshness instead of being taken at its word
@@ -516,6 +534,27 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
                     _ => null,
                 };
                 var status = outcome ?? (recent ? "busy" : "unknown");
+                // The transcript fallback, for the row the status file answers for: no real file
+                // names a state (WorkBuddy 5.11.3 and 5.12 alike), so without this a chat whose
+                // turn ended hours ago would read busy while the app runs and unknown — a lost
+                // feed, fail-loud — for as long as the process lives, and never finished. The
+                // transcript's own gates stand: a file written inside the last 90 s is a chat
+                // mid-answer (the next turn may not be flushed yet), and an end the tail cannot
+                // judge (a half-written record, a stamp this file cannot vouch for, an open tool
+                // call) says nothing — the row keeps the status-file word above, silence included.
+                // Only a settled end (acp-terminal-state, or the incomplete assistant message a
+                // turn that died on a provider error leaves) changes it, to the same words the
+                // no-status-file rows carry: never an invented finished.
+                // A file that writes a status/outcome word at all — a known one taken above,
+                // an unrecognised one judged by the heartbeat — keeps that word: the field's
+                // own say beats the transcript's, the way the file beat the transcript for the
+                // pid and the freshness it does carry.
+                if (!fielded && outcome is null && sessionId is { Length: > 0 } chat && WorkBuddyIds.Usable(chat))
+                    if (WorkBuddyTranscriptTurn(chat, home, edition, now) is { } settled)
+                    {
+                        status = settled;
+                        outcome = settled;
+                    }
                 if (!alive(pid)) continue; // a dead process's file is dropped, as before
                 session = new AgentSession(
                     Id: edition.IdPrefix + (string.IsNullOrWhiteSpace(sessionId) ? pid.ToString() : sessionId),
@@ -774,6 +813,56 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
     {
         WorkBuddyDiscovery.Clear();
         WorkBuddyTailCache.Clear();
+    }
+
+    /// <summary>
+    /// The word the transcript says about the chat's newest turn —
+    /// "completed" or "failed" — or null when it says nothing a row can
+    /// stand on. The status-file row borrows this answer when its file names
+    /// no state: the two sources answer for the same chat (the file's sessionId is
+    /// the transcript's own name), so the same gates the no-status-file
+    /// fallback rows are judged on stand here too. A file written inside the
+    /// last 90 s is a chat mid-answer; a transcript gone or unreadable says
+    /// nothing; a stamp the file cannot vouch for keeps the turn busy —
+    /// null in every one of those, never a guess. The tail read is shared
+    /// with <see cref="WorkBuddyTailCache"/>, so a chat a frame reads both
+    /// ways costs one read.
+    /// </summary>
+    private static string? WorkBuddyTranscriptTurn(string sessionId, string home, WorkBuddyEdition edition, long now)
+    {
+        var root = Path.Combine(home, edition.Folder, "projects");
+        try
+        {
+            foreach (var folder in new DirectoryInfo(root).GetDirectories())
+            {
+                var file = new FileInfo(Path.Combine(folder.FullName, sessionId + ".jsonl"));
+                if (!file.Exists) continue;
+                var written = new DateTimeOffset(file.LastWriteTimeUtc).ToUnixTimeMilliseconds();
+                // the same window the transcript rows stand in, and the same
+                // 90 s a live append needs: a transcript written inside it is
+                // a turn still running, whatever its end already says
+                if (now - written >= (long)WorkBuddyTranscriptWindow.TotalMilliseconds || written > now || now - written < 90_000)
+                    return null;
+                var stamp = (file.Length, file.LastWriteTimeUtc.Ticks);
+                if (WorkBuddyTailCache.TryGetValue(file.FullName, out var cached) && cached.Stamp == stamp)
+                    return TurnWord(cached.EndedAt);
+                // the read is shared with the transcript rows and the titles:
+                // the whole answer (cwd, oversized, title) is kept, so a
+                // half-cached entry never misnames a chat this frame or a later one
+                if (!ReadWorkBuddyTranscriptTail(file.FullName, file.Length, out var cwd, out var oversized, out var endedAt, out var title))
+                    return null;
+                WorkBuddyTailCache[file.FullName] = (stamp, cwd, oversized, endedAt, title);
+                if (WorkBuddyTailCache.Count > MaxWorkBuddyTailCacheEntries) WorkBuddyTailCache.Clear();
+                return TurnWord(endedAt);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return null;
+
+        // a settled end is the word the row takes; "ended" with no time the
+        // row can stand behind (an unusable stamp) says nothing — busy stands
+        static string? TurnWord((long At, bool Ok)? endedAt) =>
+            endedAt is { } e ? (e.Ok ? "completed" : "failed") : null;
     }
 
     // A transcript alone cannot say which edition owns it: the two editions can point their
@@ -1792,11 +1881,30 @@ public static class WorkFeed
             workbuddy = workbuddy is null ? null : new { installed = hookInstalled, approvals = workbuddy.PhoneApprovals, sessions = workbuddy.Sessions,
                 // how far the session row itself draws a chat's steps; the panel reads it from this frame
                 // Task usage is fetched on demand from /api/work/usage?id=, never read or sent per frame.
-                progressDetail = workbuddy.ProgressDetail.ToString().ToLowerInvariant() },
+                progressDetail = workbuddy.ProgressDetail.ToString().ToLowerInvariant(),
+                // which editions this machine runs, so the phone's badge and edition
+                // filter exist only on a machine with both installed (a single-edition
+                // user sees no new UI at all). Folder existence is the whole question:
+                // the same check the readers themselves gate on.
+                editions = Editions(homeDir) },
             progress = Progress(rows, workbuddy?.ShowProgress == true, workbuddy?.ShareSessionTitles == true, homeDir,
                 steps: workbuddy is { ProgressDetail: not WorkBuddyProgressDetail.Off }),
             changes = Changes(rows, workbuddy?.ShowProgress == true, workbuddy?.ShareSessionTitles == true, homeDir),
         };
+    }
+
+    /// <summary>The edition folders this machine runs, in a stable order (CN first, then the
+    /// Global one beside it). Checked by folder existence only — the same gate every reader
+    /// uses — so the answer costs two stat calls per work frame and a machine with one
+    /// edition answers a one-item list, which the phone reads as "no edition UI".</summary>
+    internal static IReadOnlyList<string> Editions(string? homeDir)
+    {
+        var home = homeDir ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var list = new List<string>(2);
+        foreach (var edition in new[] { WorkBuddyEdition.Cn, WorkBuddyEdition.Global })
+            if (Directory.Exists(Path.Combine(home, edition.Folder)))
+                list.Add(edition.Id);
+        return list;
     }
 
     /// <summary>

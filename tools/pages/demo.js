@@ -27,7 +27,7 @@
     ['screenoff', 'Screen Off', '🌙', '#8b5cf6'], ['lock', 'Lock', '🔒', '#ef4444'], ['settings', 'Settings', '⚙️', '#94a3b8'],
   ].map(([id, label, icon, color]) => ({ id, label, icon, color, cmd: id === 'mute' ? 'builtin:mute' : 'demo', args: null, toggle: false }));
   const PAGES = ['home', 'dashboard', 'ai', 'work', 'system', 'procs', 'deck', 'music', 'status', 'ambient', 'world', 'daily', 'markets', 'feeds', 'focus', 'calm', 'clock', 'automation', 'planner', 'nightstand', 'weekend', 'focuswork',
-    'codexbar', 'devops', 'audio-deck', 'stream-deck', 'meeting-deck', 'development-deck', 'music-deck', 'system-deck', 'desktop', 'music-visualizer', 'hermes', 'second-brain', 'weather'];
+    'codexbar', 'devops', 'audio-deck', 'stream-deck', 'meeting-deck', 'development-deck', 'music-deck', 'system-deck', 'desktop', 'music-visualizer', 'hermes', 'second-brain', 'weather', 'truenas'];
 
   let catalog = null;
   async function loadCatalog() {
@@ -68,7 +68,7 @@
       deviceSerial: null, adbPath: null,
       weather: { city: 'Tallinn', lat: 59.437, lon: 24.745, unit: 'celsius', model: '' },
       night: { enabled: false, start: '00:30', end: '07:30', brightness: 0.02 },
-      display: { appearance: null, showSeconds: true, hour12: false, idleReturnSec: 0, vibrate: true, confirmHighRiskSecondTap: true, volumeKeys: true, orientation: 'landscape', theme: 'default', eInk: false, accent: '#2dd4bf',
+      display: { appearance: null, showSeconds: true, newYearShow: true, hour12: false, idleReturnSec: 0, vibrate: true, confirmHighRiskSecondTap: true, volumeKeys: true, orientation: 'landscape', theme: 'default', eInk: false, accent: '#2dd4bf',
         pixelShift: false, idleDimMin: 0,
         artTint: true, autoBrightness: false, nightWhenDark: false, nightWhenUnreachable: false, unreachableNightDelayMin: 5, proximityWake: true, pin: false, homeScreen: false, keepAwake: true, openOnConnect: true, followComputerLock: false,
         homePage: null, switchCountdownSec: 3, touchGraceSec: 20, minDwellSec: 15, holdMaxMin: 30 },
@@ -106,10 +106,12 @@
       ],
       charge: { enabled: true, min: 50, max: 80, method: 'ha', entity: 'switch.phone_charger', onShortcut: null, offShortcut: null },
       phones: [], calendars: [],
-      homeAssistant: { url: null, token: null },
+      homeAssistant: { url: 'http://192.168.1.10:8123', token: 'demo' }, // battery care above switches its plug through it
       obs: { enabled: true, url: 'ws://127.0.0.1:4455', password: null },
       klipper: { enabled: true, printers: [{ name: 'Snapmaker U1', host: '192.168.1.50', port: 7125 }, { name: 'Voron', host: '192.168.1.51', port: 7125 }] },
       octoPrint: { enabled: true, printers: [{ name: 'Ender 3', host: '192.168.1.60', port: 80 }, { name: 'Prusa MK3S', host: '192.168.1.61', port: 80 }] },
+      trueNas: { enabled: true, servers: [{ name: 'NAS', host: '192.168.1.70', port: 443, username: 'phonebox', apiKeySet: true, fingerprint: '3f9a0c71d2e84b5a96c3e1f07b2d48a5c6e9f1032b7d4a8e5c1f9b3d7a2e6c40' },
+        { name: 'Unraid', type: 'unraid', host: '192.168.1.71', port: 443, apiKeySet: true, fingerprint: '9b1e47c03a5d28f6e4c7a91b0d3f58e2a6c4917b3e0d5f82c1a7e46b9d03f5a8' }] },
       gitea: { enabled: true, host: 'https://gitea.example.com' },
     };
     c = JSON.parse(JSON.stringify(c, (_, v) => v === null ? undefined : v)); // the agent leaves unset (null) settings out
@@ -186,6 +188,9 @@
         : w.options ?? null;
     return {
       // fontStyle: like AgentConfig's normalizer, an unknown value reads as "system"
+      // translations: like TranslationOverrides.ForPhone, the text of each correction alone (the panel checks it again)
+      translations: Object.fromEntries(Object.entries(c.translations || {}).map(([lang, map]) => [lang,
+        Object.fromEntries(Object.entries(map || {}).map(([key, o]) => [key, typeof o === 'string' ? o : o?.text]).filter(([, text]) => typeof text === 'string'))])),
       weather: c.weather, codexBar: c.codexBar, night: c.night, display: c.display && { ...c.display, fontStyle: ['rounded', 'serif', 'mono'].includes(c.display.fontStyle) ? c.display.fontStyle : 'system' },
       // homePage: the agent sends a device's own home page (Settings › Phones); the demo has no devices, so a config
       // that sets it stands in for one (see device-panel.spec.js)
@@ -335,13 +340,14 @@
   function state(since) {
     const [title, artist, album, dur] = TRACKS[player.track];
     return {
-      update: window.__demoUpdate || null, ts: now(), host: 'DESK-PC', os: window.__demoOs || 'windows', cfgVersion: cfgVersion(), pushVersion, evSeq: seq, rules: ['music'], rulesPaused: rulesPaused > now() ? rulesPaused : null,
+      update: window.__demoUpdate || null, ts: now(), host: 'DESK-PC', os: window.__demoOs || 'windows', phoneMic: window.__demoPhoneMic || null, cfgVersion: cfgVersion(), pushVersion, evSeq: seq, rules: ['music'], rulesPaused: rulesPaused > now() ? rulesPaused : null,
       events: since == null ? [] : events.filter((e) => e.seq > since),
       pc: {
         cpu: Math.max(1, wave(37, 8, 46, 0, 6)), cpuName: 'AMD Ryzen 9 7950X 16-Core Processor', cpuTemp: wave(60, 52, 68), cpuPower: wave(41, 38, 96, 2, 4),
+        cpuCores: Array.from({ length: 16 }, (_, i) => ({ number: i + 1, clockMhz: wave(30, 3200, 5400, i, 40) })),
         ramUsedGb: wave(120, 21, 24), ramTotalGb: 64, swapUsedGb: wave(90, 1.2, 2.4), swapTotalGb: 8, netDownBps: Math.max(0, wave(23, 0.2e6, 9e6, 0, 1e6)), netUpBps: Math.max(0, wave(17, 40e3, 600e3, 1, 50e3)),
         uptimeSec: 3 * 86400 + 5 * 3600 + Math.floor((now() - START) / 1000), seq: Math.floor(now() / 1000),
-        battery: (window.__demoOs || 'windows') === 'windows' ? { percent: 72, status: 'battery', secondsRemaining: 8100 } : null,
+        battery: { percent: 72, status: 'battery', secondsRemaining: 8100 },
         disks: [{ name: 'C:', usedGb: 612, totalGb: 1000, isSystem: true }, { name: 'D:', usedGb: 1450, totalGb: 2000 }, { name: 'E:', usedGb: 310, totalGb: 4000 }],
         ...(() => {
           const gpus = [
@@ -541,8 +547,16 @@
         notificationItems: [
           { repo: 'acme/web', title: 'Dark mode for the dashboard', type: 'PullRequest', reason: 'review_requested', number: 1288, updated: n - 4 * 60e3 },
           { repo: 'acme/api', title: 'Deploy failed on main', type: 'CheckSuite', reason: 'ci_activity', number: 0, updated: n - 20 * 60e3 },
-          { repo: 'acme/cli', title: 'Crash when the config file is empty', type: 'Issue', reason: 'mention', number: 61, updated: n - 3 * 3600e3 }] },
+          { repo: 'acme/cli', title: 'Crash when the config file is empty', type: 'Issue', reason: 'mention', number: 61, updated: n - 3 * 3600e3 }],
+        counters: {
+          toReview: { me: 3, team: 2, available: true },
+          myPrs: 4,
+          needsMe: { changesRequested: 1, unansweredThreads: 1 },
+          ciFailed: 1,
+          mentions: 2
+        } },
       // the same hook state and approval switch the settings page's demo shows (/api/workbuddy/hook, the defaults)
+      // plus the usage aggregates the details panel draws (showUsage on: today, this month, the busiest models)
          hermes: { online: true, titles: true, agents: [
          { name: 'arquitecto', status: 'idle', tokens: 412000, cost: 1.24, sessions: 12, lastActive: now() - 3 * 3600e3, model: 'upstage/solar-mini-4-5:free' },
          { name: 'backend', status: 'busy', tokens: 187000, cost: 0.52, sessions: 5, lastActive: now() - 40e3, model: 'upstage/solar-mini-4-5:free' },
@@ -574,13 +588,41 @@
   const DEMO_APPS = ['Calculator', 'Calendar', 'Figma', 'Finder', 'Mail', 'Maps', 'Music', 'Notes', 'OBS', 'Photos', 'Safari', 'Slack',
     'Spotify', 'System Settings', 'Terminal', 'Visual Studio Code', 'Xcode', 'Zoom']
     .map((name, i) => ({ id: 'demo-app-' + i, name, hue: (i * 47) % 360 }));
-  const procs = () => ({ total: 312, groupCount: 141, groups: PROCS.map(([name, title, count, cpu, memMb]) =>
-    ({ name, title, count, cpu: Math.round(cpu * rnd(0.8, 1.2) * 10) / 10, memMb, locked: name === 'explorer', hasIcon: false })) });
-  function procDetail(name) {
+  // Group by app (the agent's ?group=app, #1659): helper processes (name, count, CPU, MB) that belong to an app of the list
+  // above, and the app each program of the list belongs to; the rest stays one row per program
+  const PROC_HELPERS = { chrome: [['Google Chrome Helper (Renderer)', 11, 3.1, 1500], ['Google Chrome Helper (GPU)', 1, 0.9, 410]],
+    code: [['Code Helper (Renderer)', 6, 2.2, 900], ['Code Helper (Plugin)', 2, 0.4, 260]], slack: [['Slack Helper', 3, 0.3, 280]] };
+  const PROC_APP = { chrome: 'Google Chrome', code: 'Visual Studio Code', slack: 'Slack', claude: 'Claude' };
+  const appRows = () => {
+    const rows = new Map();
+    for (const [name, title, count, cpu, memMb] of PROCS) {
+      const own = PROC_APP[name], key = own ? 'app:' + own : name, row = rows.get(key) || { name: key, title: own || title, count: 0, cpu: 0, memMb: 0, locked: name === 'explorer', hasIcon: false };
+      row.count += count; row.cpu += cpu; row.memMb += memMb;
+      for (const [, n, c, m] of PROC_HELPERS[name] || []) { row.count += n; row.cpu += c; row.memMb += m; }
+      rows.set(key, row);
+    }
+    return [...rows.values()].map((r) => ({ ...r, cpu: Math.round(r.cpu * rnd(0.8, 1.2) * 10) / 10 })).sort((a, b) => b.cpu - a.cpu);
+  };
+  const procs = (byApp) => {
+    const groups = byApp ? appRows() : PROCS.map(([name, title, count, cpu, memMb]) =>
+      ({ name, title, count, cpu: Math.round(cpu * rnd(0.8, 1.2) * 10) / 10, memMb, locked: name === 'explorer', hasIcon: false }));
+    return { total: 312, groupCount: byApp ? groups.length : 141, groups };
+  };
+  function procDetail(name, byApp) {
+    const app = name.startsWith('app:') ? name.slice(4) : null;
+    // an app's processes: its programs from the list and their helpers, each with its own name
+    const members = app ? PROCS.filter((x) => PROC_APP[x[0]] === app).flatMap((x) => [[x[1], x[2], x[3], x[4], x[0]], ...(PROC_HELPERS[x[0]] || []).map(([n, c, u, m]) => [n, c, u, m, null])]) : [];
+    if (app) {
+      const instances = members.flatMap(([own, count, cpu, memMb]) => Array.from({ length: count }, (_, i) => ({
+        pid: 5000 + i * 11 + own.length * 100, cpu: Math.round((cpu / count) * 10) / 10, memMb: Math.round(memMb / count), startedAt: now() - (i + 1) * 900e3,
+        locked: false, session: null, window: null, args: i ? '--type=renderer' : null, name: own })));
+      return { name, title: app, locked: false, instances };
+    }
     const p = PROCS.find((x) => x[0] === name) || PROCS[0];
     return { name: p[0], title: p[1], locked: p[0] === 'explorer', instances: Array.from({ length: p[2] }, (_, i) => ({
       pid: 4100 + i * 37, cpu: Math.round((p[3] / p[2]) * 10) / 10, memMb: Math.round(p[4] / p[2]), startedAt: now() - (i + 1) * 1800e3,
-      locked: p[0] === 'explorer', session: p[0] === 'claude' && i < 3 ? ['api-gateway', 'docs-site', 'infra'][i] : null, window: null, args: i ? '--type=renderer' : null })) };
+      locked: p[0] === 'explorer', session: p[0] === 'claude' && i < 3 ? ['api-gateway', 'docs-site', 'infra'][i] : null, window: null, args: i ? '--type=renderer' : null,
+      ...(byApp ? { name: p[0] } : {}) })) };
   }
 
   const ART = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300"><defs>' +
@@ -893,6 +935,10 @@
 
   async function handle(method, path, q, body, headers) {
     if (path === '/api/controls/obs') return json(deckObsState());
+    // Settings › Calendars › Add a calendar of this Mac: two made-up calendars on the macOS demo
+    if (path === '/api/calendars/mac' && method === 'POST') return json((window.__demoOs || 'windows') === 'macos'
+      ? { state: 'allowed', why: null, calendars: [{ id: 'demo-work', title: 'Work', account: 'iCloud', color: '#60a5fa' }, { id: 'demo-family', title: 'Family', account: 'iCloud', color: '#f472b6' }] }
+      : { state: 'unavailable', why: 'only on macOS', calendars: [] });
     if (path.startsWith('/api/controls/obs/') && method === 'POST') {
       // ObsMonitor.DeckAct: only when a widget allows control, and only for inputs, sources and scenes OBS really has
       if (!allows(await config(), isObs)) return json({ ok: false, error: "Enable OBS control in the widget's desktop settings" });
@@ -1392,7 +1438,58 @@
         name: String(p.name || '').trim() || 'Printer', state: k.enabled === true ? 'connected' : 'off', errorKind: null,
         updated: k.enabled === true ? now() - 2000 : null, job: k.enabled === true ? jobs[i % 2] : null })) });
     }
-    // Bambu Lab printers: the agent's last report of each printer (made up; never an address, a serial number or a code)
+    // Settings › NAS servers › Test: a server with a pinned certificate and a key that logs in
+    if (path === '/api/truenas/test' && method === 'POST') return json((parse(body) || {}).type === 'unraid'
+      ? { ok: true, errorKind: null, fingerprint: null, hostname: 'tower', version: '7.2.0' }
+      : { ok: true, errorKind: null, fingerprint: null, hostname: 'nas', version: '25.04.2.6' });
+    // NAS servers: the agent's last read of each server (made up; never an address, a user, a key or a serial number).
+    // A TrueNAS server's live figures wander a little, as TrueNAS pushes them every few seconds; an Unraid server has none
+    if (path === '/api/truenas') {
+      const k = (await config()).trueNas || { enabled: true, servers: [{ name: 'NAS' }] };
+      const on = k.enabled === true, t = now(), wave = (n) => Math.sin(t / 7000 + n);
+      const scan = (fn, state, end, percent) => ({ function: fn, state, end, percent, errors: 0 });
+      const GB = 1e9, TB = 1e12, day = 86400000;
+      const disk = (name, role, temp, size, more = {}) => ({ name, role, pool: role === 'pool' ? 'cache' : null, status: 'DISK_OK', healthy: true, temp, errors: 0,
+        size, spinning: true, rotational: role !== 'pool', ...more });
+      const app = (name, state, healthy, autoStart = true) => ({ name, state, healthy, autoStart });
+      // Unraid: an array of three data disks and a parity disk, one of them spun down, a two-SSD cache pool and a few containers
+      const unraid = (s) => !on ? { name: String(s.name || '').trim() || 'Unraid', type: 'unraid', state: 'off', errorKind: null, updated: null,
+        info: null, array: null, pools: null, disks: null, notices: null, alerts: null, docker: null } : {
+        name: String(s.name || '').trim() || 'Unraid', type: 'unraid', state: 'connected', errorKind: null, updated: t - 20000,
+        info: { hostname: 'tower', version: '7.2.0', uptimeSec: 278520, uptimeAt: t - 20000 },
+        array: { state: 'STARTED', used: 14.23 * TB, size: 23.99 * TB, disks: 3, parities: 1,
+          check: { status: 'COMPLETED', progress: null, errors: 0, started: t - 9 * day - 8 * 3600000, ended: t - 9 * day } },
+        pools: [{ name: 'cache', status: 'DISK_OK', healthy: true, used: 312.4 * GB, size: 980.1 * GB, disks: 2, errors: 0 }],
+        disks: [disk('parity', 'parity', 34, 8.0 * TB), disk('disk1', 'data', 36, 8.0 * TB), disk('disk2', 'data', 38, 8.0 * TB),
+          disk('disk3', 'data', null, 8.0 * TB, { spinning: false }), disk('cache', 'pool', 41, 1.0 * TB), disk('cache2', 'pool', 43, 1.0 * TB)],
+        notices: { info: 2, warning: 1, alert: 0 },
+        alerts: [{ level: 'WARNING', subject: 'Disk 2 temperature', text: 'Disk 2 reached 46 °C', at: t - 5 * 3600000 }],
+        docker: [app('backup', 'EXITED', null, false), app('database', 'RUNNING', true), app('downloads', 'RUNNING', null),
+          app('streaming', 'RUNNING', true), app('photos', 'RUNNING', false), app('web', 'RUNNING', null)],
+      };
+      return json({ enabled: on, at: t, servers: (k.servers || []).slice(0, 4).map((s, i) => s.type === 'unraid' ? unraid(s) : !on ? { name: String(s.name || '').trim() || 'TrueNAS', type: 'truenas', state: 'off', errorKind: null, updated: null, info: null, pools: null, boot: null, live: null } : {
+        name: String(s.name || '').trim() || 'TrueNAS', type: 'truenas', state: 'connected', errorKind: null, updated: t - 20000,
+        info: { hostname: i ? 'backup' : 'nas', version: '25.04.2.6', uptimeSec: 1714065 - i * 86400, uptimeAt: t - 20000, model: 'AMD Ryzen 7 5700G with Radeon Graphics', cores: 16, load: [0.57, 0.7, 0.7] },
+        pools: [
+          { name: 'tank', status: 'ONLINE', healthy: true, warning: false, used: 11140636442624, size: 22985773105152, layout: 'RAIDZ1', vdevs: 1, disks: 4, errors: 0, scan: scan('SCRUB', 'FINISHED', t - 12 * 86400000, null) },
+          { name: 'fast', status: 'ONLINE', healthy: true, warning: false, used: 331804299264, size: 999663501312, layout: 'MIRROR', vdevs: 1, disks: 2, errors: 0, scan: scan('SCRUB', 'FINISHED', t - 5 * 86400000, null) },
+        ],
+        boot: { name: 'boot-pool', status: 'ONLINE', healthy: true, warning: false, used: 24834400256, size: 238370684928, layout: 'DISK', vdevs: 1, disks: 1, errors: 0, scan: scan('SCRUB', 'FINISHED', t - 3 * 86400000, null) },
+        live: { cpu: Math.round((12 + 6 * wave(0)) * 10) / 10, cpuTemp: 58 + Math.round(2 * wave(1)), memTotal: 33518276608, memAvailable: 7038345216, arc: 5868065416,
+          rx: Math.round(110000 + 90000 * wave(2)), tx: Math.round(150000 + 120000 * wave(3)), at: t - 1000 },
+        alerts: [
+          { level: 'WARNING', klass: 'SSHLoginFailures', text: '3 SSH login failures in the last 24 hours', at: t - 2 * 3600000 },
+          { level: 'INFO', klass: 'HasUpdate', text: 'An update is available. Go to System › Update to download and apply it.', at: t - 26 * 3600000 },
+        ],
+        disks: [
+          { name: 'sda', type: 'HDD', model: 'WDC WD60EFPX', size: 6001175126016, pool: 'tank', temp: 36, min: 35, max: 37 },
+          { name: 'sdb', type: 'HDD', model: 'WDC WD60EFPX', size: 6001175126016, pool: 'tank', temp: 37, min: 36, max: 38 },
+          { name: 'sdc', type: 'HDD', model: 'WDC WD60EFPX', size: 6001175126016, pool: 'tank', temp: 47, min: 45, max: 48 },
+          { name: 'nvme0n1', type: 'SSD', model: 'Samsung SSD 980 1TB', size: 1000204886016, pool: 'fast', temp: 44, min: 43, max: 47 },
+          { name: 'sdd', type: 'SSD', model: 'CT240BX500SSD1', size: 240057409536, pool: 'boot-pool', temp: 31, min: 30, max: 31 },
+        ],
+      }) });
+    }    // Bambu Lab printers: the agent's last report of each printer (made up; never an address, a serial number or a code)
     if (path === '/api/bambu') {
       const job = (status, percent, remainingMin, layer, layers, file, temps) => ({ status, percent, remainingMin, remainingAt: now() - 30000, layer, layers, file,
         nozzle: temps[0], nozzleTarget: temps[1], bed: temps[2], bedTarget: temps[3], chamber: temps[4] ?? null, errorCode: null });
@@ -1714,6 +1811,14 @@
       const ok = profile === DEMO_CONSOLE.id && (/^dial-(left|right|press)$/.test(slot) || (/^k(0|[1-9]\d*)$/.test(slot) && +slot.slice(1) < DEMO_CONSOLE.keys.length));
       return ok ? json({ ok: true }) : json({ error: 'nothing is set for this key' }, 404);
     }
+    // Numpad (#909): like Numpad.Press, only the 17 fixed ids, for a widget on an enabled page with its control on
+    if (path.startsWith('/api/numpad/') && method === 'POST') {
+      const key = decodeURIComponent(path.split('/')[3] || '');
+      if (!/^(numlock|divide|multiply|subtract|add|enter|decimal|[0-9])$/.test(key)) return json({ error: 'no such keypad key' }, 404);
+      if (panelWidget(await config(), q.get('widget'), 'numpad')?.options?.control !== true)
+        return json({ error: 'sending keys is off: turn on "Send keypad keys to the computer" in the Numpad widget\'s settings' }, 403);
+      return json({ ok: true });
+    }
     if (path.startsWith('/api/obs/') && method === 'POST') {
       if (!allows(await config(), isObs)) return json({ error: "controlling OBS is turned off in the widget's settings" }, 400);
       return obsAct(path.slice(9), q.get('scene')) ? json({ ok: true }) : json({ error: 'unknown action' }, 400);
@@ -1734,8 +1839,8 @@
       return json({ ok: true });
     }
     if (path === '/api/work') return json(work());
-    if (path === '/api/procs') return json(procs());
-    if (path === '/api/procs/detail') return json(procDetail(q.get('name')));
+    if (path === '/api/procs') return json(procs(q.get('group') === 'app'));
+    if (path === '/api/procs/detail') return json(procDetail(q.get('name'), q.get('group') === 'app'));
     if (path.startsWith('/api/widget/')) return json({ output: String(3 + Math.floor(Math.random() * 3)), at: now() - 8000, ok: true, running: false, durationMs: 412 });
     if (path === '/api/approvals' && method === 'GET') return json({ items: approvals.filter((a) => a.expiresAt > now()), now: Date.now() });
     if (path.startsWith('/api/approvals/') && method === 'POST') {

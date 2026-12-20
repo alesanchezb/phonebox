@@ -14,6 +14,12 @@ public sealed class AgentConfig
     public ControlDeckConfig Controls { get; set; } = new();
     public string? DeviceSerial { get; set; }
     public string[] IgnoredDeviceSerials { get; set; } = [];
+    /// <summary>
+    /// The USB phones (adb serials) the user trusted on this computer: Trust in Settings › Phone connection. A phone on the
+    /// cable that is not here, and not named by "Phone to use", is left alone until then (see <see cref="UsbTrust"/>).
+    /// Null only in a settings file written before the list existed; the first start fills it (<see cref="UsbTrust.Migrate"/>).
+    /// </summary>
+    public List<string>? TrustedUsbSerials { get; set; }
 
     /// <summary>
     /// Whether the agent sets up and updates the adb device with this serial. A USB phone: when "Phone to use" is empty
@@ -54,6 +60,8 @@ public sealed class AgentConfig
     public LanConfig Lan { get; set; } = new();
     /// <summary>Settings › Phone connection › Wi-Fi ADB: connect remembered phones again by themselves.</summary>
     public WifiAdbConfig WifiAdb { get; set; } = new();
+    /// <summary>Settings › Phone connection: what the agent does for a phone on the USB cable.</summary>
+    public UsbConfig Usb { get; set; } = new();
     /// <summary>Settings › Display › Kiosk: follow the computer's lock, sleep and resume on Windows.</summary>
     public WindowsSessionConfig WindowsSession { get; set; } = new();
     public UpdateConfig Updates { get; set; } = new();
@@ -180,6 +188,8 @@ public sealed class AgentConfig
     public BambuConfig Bambu { get; set; } = new();
     /// <summary>OctoPrint printers on the local network (off by default). The phone gets their names and state, never their addresses or API keys.</summary>
     public OctoPrintConfig OctoPrint { get; set; } = new();
+    /// <summary>TrueNAS servers on the local network, read with a read-only API key (off by default). The phone gets their names and state, never their addresses, users or keys.</summary>
+    public TrueNasConfig TrueNas { get; set; } = new();
     /// <summary>Websites checked with a plain GET for the Website status widget and the "a website is down" rule (off by default). The phone gets their names and results, never their addresses.</summary>
     public WebsiteConfig Websites { get; set; } = new();
 
@@ -196,6 +206,13 @@ public sealed class AgentConfig
     public ComputerTimeConfig ComputerTime { get; set; } = new();
     /// <summary>The phone's microphone, played into a virtual audio cable (Windows; off by default).</summary>
     public PhoneMicConfig PhoneMic { get; set; } = new();
+    /// <summary>The user's corrections of the shipped interface text (Settings › System › Translations), by language and
+    /// key: dictionary keys as they are, catalog and panel entries as "tc:" or "tp:" and their English text. Text only
+    /// (<see cref="TranslationOverrides"/>); the settings page, the panel preview and the phones show them.</summary>
+    public Dictionary<string, Dictionary<string, TranslationOverride>> Translations { get; set; } = new(StringComparer.Ordinal);
+    /// <summary>How many corrections the last read of config.json left out because they broke the rules (not saved).</summary>
+    [JsonIgnore]
+    public int TranslationsDropped { get; set; }
     /// <summary>Installed plugins the user reviewed (#40): on or off, and the hash of the files approved. Written only by
     /// the plugin store (<see cref="ConfigStore.UpdatePlugins"/>); a settings save keeps the stored value. Never sent to
     /// the phone.</summary>
@@ -250,6 +267,9 @@ public sealed class AgentConfig
         // never the extra Codex homes: their folders stay on this computer (the quota cards carry the labels)
         codexBar = CodexBar.ForPhone(),
         night = Night,
+        // the user's corrections of the interface text (Settings › System › Translations), the text alone: the panel checks
+        // each one again against the English it ships, and an app older than the corrections ignores them
+        translations = TranslationOverrides.ForPhone(Translations),
         display = Display.ForPhone(standbyForPhone && DeviceSerial is { Length: > 0 } serial && UsesUsbDevice(serial), PhoneFor(deviceId)),
         // this device's own home page (Settings › Phones), when it has one among the pages it shows
         homePage = HomePageFor(deviceId),
@@ -564,6 +584,9 @@ public sealed class DisplayConfig
     /// it is a distinct entry from pt, not a variant of it, so it must survive a save in this exact form.</summary>
     internal static readonly string[] Languages = ["auto", "en", "tr", "de", "fr", "es", "it", "pt", "pt-BR", "ro", "nl", "pl", "ru", "el", "vi", "zh", "ja", "ko", "id", "th", "uk", "hi", "cs", "ar", "fa", "zh-Hant"];
     public bool ShowSeconds { get; set; } = true;
+    /// <summary>New Year fireworks: a one-minute show over the pages at midnight on 1 January (fireworks.js). On by
+    /// default; the switch turns it off for a panel that can be on screen in a stream or a recording at midnight.</summary>
+    public bool NewYearShow { get; set; } = true;
     public string WeekStart { get; set; } = "monday";
     /// <summary>Display unit for network rates: bytes or bits per second.</summary>
     [JsonConverter(typeof(LenientStringJsonConverter))]
@@ -591,6 +614,12 @@ public sealed class DisplayConfig
     /// <summary>How long that message stays, in seconds (3-30); 0 keeps it until it is tapped (#1164).</summary>
     [JsonConverter(typeof(FinishToastSecJsonConverter))]
     public int FinishToastSec { get; set; } = 3;
+    /// <summary>
+    /// How a session's finished, needs-input and failed messages show: banner (the toast) or card (a full-screen card
+    /// with the same timing, #2076).
+    /// </summary>
+    [JsonConverter(typeof(LenientStringJsonConverter))]
+    public string FinishStyle { get; set; } = "banner";
     /// <summary>Play a chime when a session finishes.</summary>
     public bool FinishSound { get; set; }
     /// <summary>Play a chime when a permission prompt appears on the phone, at the finish sound's volume.</summary>
@@ -602,6 +631,9 @@ public sealed class DisplayConfig
     /// <summary>Play a short click on every tap that gives haptic feedback, at a third of the chimes' volume.</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool TapSound { get; set; }
+    /// <summary>A small Minimize button in a corner of the panel (the All pages overview always has a Minimize entry). Off by default.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool MinimizeButton { get; set; }
     /// <summary>The tone each of the three sounds plays, one of <see cref="SoundTone.Names"/> (#1210). The defaults are what they played before there was a choice.</summary>
     [JsonConverter(typeof(LenientStringJsonConverter))]
     public string FinishTone { get; set; } = SoundTone.Rising;
@@ -766,6 +798,17 @@ public sealed class DisplayConfig
     public List<string>? RotationPages { get; set; }
 }
 
+public sealed class UsbConfig
+{
+    /// <summary>
+    /// Keep a script on the phone that makes it look for the computer again when it took the port of a computer that was
+    /// still starting for a wall charger (see <see cref="AdbReverse"/>, #1825). Off by default: it leaves something running
+    /// on the phone; a malformed value reads as off.
+    /// </summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool Reconnect { get; set; }
+}
+
 public sealed class WifiAdbConfig
 {
     /// <summary>
@@ -893,6 +936,11 @@ public sealed class ClaudeCredentialDir
     public const int MaxLabel = 20;
     public string Label { get; set; } = "";
     public string Dir { get; set; } = "";
+    /// <summary>Extra Claude folders only: no quota card for this folder, and no request for its quota. Its sessions are
+    /// still read. For a folder that holds no sign-in of its own, such as a copy of another machine's session files.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))] // a hand-edited string or null keeps it off, without rejecting the file
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] // only written when on: saved { label, dir } rows keep their shape
+    public bool NoQuota { get; set; }
     /// <summary>The folder with a leading ~ turned into the home folder.</summary>
     public string FullPath() => Dir.StartsWith('~') ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + Dir[1..] : Dir;
     /// <summary>One identity for the folder however it is spelled: the full path without a trailing separator, case
@@ -1189,6 +1237,11 @@ public sealed class OpenCodeConfig
     /// <summary>Show each OpenCode session's title on the phone. OpenCode draws the titles from the conversation,
     /// so they stay off the phone until you turn this on, like Claude's shareSessionTitles.</summary>
     public bool ShareSessionTitles { get; set; }
+    /// <summary>Let the phone open an OpenCode session's recent messages and steps, read from OpenCode's local
+    /// background service on this computer. They can contain your prompts and the assistant's replies, so this stays
+    /// off until you turn it on.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool ShareConversation { get; set; }
 }
 
 /// <summary>
@@ -1465,7 +1518,7 @@ public sealed class RuleConfig : RuleCondition
     [JsonIgnore]
     public string? LoadProblem { get; set; }
 
-    public static readonly string[] Triggers = ["session-waiting", "session-busy", "media-playing", "process-running", "app-in-front", "mic-in-use", "camera-in-use", "obs-live", "calendar-event", "calendar-soon",
+    public static readonly string[] Triggers = ["session-waiting", "session-busy", "session-ended", "media-playing", "process-running", "app-in-front", "mic-in-use", "camera-in-use", "obs-live", "calendar-event", "calendar-soon",
         "cpu-above", "cpu-temp-above", "phone-battery-temp-above", "phone-battery-below", "phone-battery-above", "idle", "time", "push", "quota-above", "quota-below", "quota-error", "quota-stale", "review-requested", "ci-failed", "battery-low", "ping-high", "website-down", "trello-due", "mail-unread", "always", "discord-joined", "discord-left"];
     public static readonly string[] Actions = ["goto", "notify", "push", "shortcut", "night"];
 }
@@ -1507,6 +1560,13 @@ public sealed class PhoneMicConfig
     public string? ServerPath { get; set; }
     /// <summary>Starts muted (the phone's Control Deck button toggles it while the agent runs).</summary>
     public bool StartMuted { get; set; }
+    /// <summary>
+    /// Records from the Bluetooth headset connected to the phone: while the mic is on and not muted, the PhoneBox app
+    /// holds the headset's call link, and a source that cannot reach it is replaced (see <see cref="ScrcpyAudio.EffectiveSource"/>).
+    /// A malformed value reads as off: the default converter would reject the whole file and keep the previous settings.
+    /// </summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool Bluetooth { get; set; }
 }
 
 public sealed class ObsConfig
@@ -1706,13 +1766,17 @@ public sealed class KimiConfig
 }
 
 /// <summary>
-/// Another account of a plan that is read with an API key: a label for the card and the key itself. The key is
-/// write-only, like the provider's own key: Settings may write it, but never read it back.
+/// Another account of an AI quota provider: a label for the card and either the account's API key (for the plans read
+/// with a key) or the folder/file of its sign-in (for Cline and Command Code). A key is write-only, like the provider's
+/// own key: Settings may write it, but never read it back.
 /// </summary>
 public sealed class QuotaAccount
 {
-    /// <summary>The providers whose quota is read with an API key: Z.ai, Ollama Cloud and the MiniMax Token Plan.</summary>
-    public static readonly string[] Providers = ["zai", "ollama", "minimax"];
+    /// <summary>The providers that can have more than one account.</summary>
+    public static readonly string[] Providers = ["zai", "ollama", "minimax", "opencodego", "kimi", "cline", "commandcode"];
+
+    /// <summary>The providers whose account holds a folder or file of its sign-in instead of an API key.</summary>
+    public static readonly string[] PathProviders = ["cline", "commandcode"];
 
     /// <summary>How each provider is called on a card.</summary>
     private static readonly Dictionary<string, string> Names = new(StringComparer.OrdinalIgnoreCase)
@@ -1720,12 +1784,16 @@ public sealed class QuotaAccount
         ["zai"] = "Z.ai",
         ["ollama"] = "Ollama",
         ["minimax"] = "MiniMax",
+        ["opencodego"] = "OpenCode Go",
+        ["kimi"] = "Kimi",
+        ["cline"] = "Cline",
+        ["commandcode"] = "Command Code",
     };
 
     /// <summary>Longest label kept: it is part of the card id (zai@work) that the widgets are set to.</summary>
     public const int MaxLabel = 20;
 
-    /// <summary>The provider this account belongs to: "zai", "ollama" or "minimax".</summary>
+    /// <summary>The provider this account belongs to: one of <see cref="Providers"/>.</summary>
     public string Provider { get; set; } = "";
 
     /// <summary>The label on the card: "Z.ai · work".</summary>
@@ -1736,8 +1804,14 @@ public sealed class QuotaAccount
     /// </summary>
     public string Id { get; set; } = "";
 
-    /// <summary>The API key of this account.</summary>
+    /// <summary>The API key of this account (for the providers that are read with a key).</summary>
     public string? ApiKey { get; set; }
+
+    /// <summary>
+    /// The Cline data folder or providers.json, or the Command Code app-state.json or its folder, for an account of
+    /// one of <see cref="PathProviders"/>.
+    /// </summary>
+    public string Path { get; set; } = "";
 
     /// <summary>How the provider is called on a card.</summary>
     public static string NameOf(string provider) => Names.TryGetValue(provider, out var known) ? known : provider;
@@ -1746,7 +1820,7 @@ public sealed class QuotaAccount
     public string Key() => Provider + "@" + Label;
 }
 
-/// <summary>The other accounts of the plans that are read with an API key.</summary>
+/// <summary>The other accounts of the plans that are read with a key or a folder.</summary>
 public sealed class QuotaAccountsConfig
 {
     /// <summary>How many accounts are kept: a few plans, few enough to read quickly.</summary>
@@ -1776,6 +1850,7 @@ public sealed class QuotaAccountsConfig
         var saved = current.OfType<QuotaAccount>().ToList();
         foreach (var account in accounts.OfType<QuotaAccount>())
         {
+            if (QuotaAccount.PathProviders.Contains(account.Provider, StringComparer.OrdinalIgnoreCase)) continue; // a folder/file account has no key
             if (account.ApiKey is not null) continue; // the page sent a key: that one is used
             // the account's own id first, but only within its provider: a row changed from Z.ai to Ollama must not carry
             // the Z.ai key along (it would be sent to ollama.com); a label the user changed keeps the key
@@ -1919,7 +1994,7 @@ public sealed partial class ConfigStore(string path)
 
     /// <summary>
     /// Puts back each write-only secret the settings page leaves out of a save: the MQTT password, the Slack token, the
-    /// Ollama and Jellyfin API keys, the Klipper and OctoPrint printers' API keys, the Bambu Lab printers' access codes, the Trello key and token the mail accounts' passwords and the Gitea access token. Every check runs on its own; true when any
+    /// Ollama and Jellyfin API keys, the Klipper and OctoPrint printers' API keys, the Bambu Lab printers' access codes, the TrueNAS servers' API keys, the Trello key and token the mail accounts' passwords and the Gitea access token. Every check runs on its own; true when any
     /// put one back, so the body is written again from <paramref name="proposed"/>.
     /// </summary>
     internal static bool KeepWriteOnly(AgentConfig? proposed, AgentConfig current)
@@ -1935,6 +2010,7 @@ public sealed partial class ConfigStore(string path)
         kept |= KlipperConfig.KeepApiKeys(proposed, current.Klipper);
         kept |= BambuConfig.KeepAccessCodes(proposed, current.Bambu);
         kept |= OctoPrintConfig.KeepApiKeys(proposed, current.OctoPrint);
+        kept |= TrueNasConfig.KeepApiKeys(proposed, current.TrueNas);
         kept |= TrelloConfig.KeepSecrets(proposed, current.Trello);
         kept |= GiteaConfig.KeepSecrets(proposed, current.Gitea);
         kept |= MailConfig.KeepPasswords(proposed, current.Mail);
@@ -2039,6 +2115,8 @@ public sealed partial class ConfigStore(string path)
             {
                 _config = Normalize(JsonSerializer.Deserialize<AgentConfig>(File.ReadAllText(path), ReadOpts) ?? new());
                 _stamp = stamp;
+                if (_config.TranslationsDropped > 0)
+                    Console.Error.WriteLine($"config ({path}): {_config.TranslationsDropped} translation correction(s) left out: they break the rules of Settings › System › Translations");
                 Replaced?.Invoke(_config);
             }
             PublishSnapshotLocked();
@@ -2259,8 +2337,9 @@ public sealed partial class ConfigStore(string path)
         c.CodexBar ??= new();
         c.Plugins ??= new(StringComparer.Ordinal);
         // The same ids as the checkboxes in settings.html (cb_claude, cb_codex, cb_antigravity, cb_grok, cb_ollama, cb_vibe,
-        // cb_opencode, cb_zai, cb_minimax, cb_commandcode, cb_cline, cb_kiro, cb_copilot). OpenCode's quota comes from CodexBar (codexbar usage --provider opencode) (#1295).
-        c.CodexBar.Providers = (c.CodexBar.Providers ?? []).Where(p => p is "claude" or "codex" or "antigravity" or "grok" or "ollama" or "vibe" or "opencode" or "opencodego" or "zai" or "minimax" or "kimi" or "commandcode" or "cline" or "kiro" or "copilot").Distinct().ToArray();
+        // cb_opencode, cb_opencodego, cb_zai, cb_minimax, cb_kimi, cb_commandcode, cb_cline, cb_kiro, cb_copilot, cb_kilo).
+        // OpenCode's and Kilo's quotas come from CodexBar (codexbar usage --provider opencode / kilo) (#1295, #1964).
+        c.CodexBar.Providers = (c.CodexBar.Providers ?? []).Where(p => p is "claude" or "codex" or "antigravity" or "grok" or "ollama" or "vibe" or "opencode" or "opencodego" or "zai" or "minimax" or "kimi" or "commandcode" or "cline" or "kiro" or "copilot" or "kilo").Distinct().ToArray();
         c.CodexBar.PageSize = Math.Clamp(c.CodexBar.PageSize, 0, 6);
         c.CodexBar.RotateInterval = Math.Clamp(c.CodexBar.RotateInterval, 2, 300);
         // the same rules as claude.extraCredentialDirs, and never ~/.codex itself: it is read already
@@ -2288,7 +2367,11 @@ public sealed partial class ConfigStore(string path)
             ? Cap(plexToken, 256) : null;
         c.IgnoredDeviceSerials = (c.IgnoredDeviceSerials ?? []).Select(s => s?.Trim())
             .OfType<string>().Where(s => s.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
-        c.BlockedPhoneIds = (c.BlockedPhoneIds ?? []).Select(s => s?.Trim())
+        // null stays null: it says the file predates the list (UsbTrust.Migrate)
+        if (c.TrustedUsbSerials is { } trusted)
+            c.TrustedUsbSerials = trusted.Select(s => s?.Trim()).Where(UsbTrust.IsValidSerial).Cast<string>()
+                .Distinct(StringComparer.Ordinal).TakeLast(UsbTrust.MaxTrusted).ToList();
+        c.BlockedPhoneIds =(c.BlockedPhoneIds ?? []).Select(s => s?.Trim())
             .Where(PhoneRegistry.IsValidId).Cast<string>().Distinct(StringComparer.Ordinal).Take(AgentConfig.MaxBlockedPhones).ToList();
         c.Stocks = (c.Stocks ?? []).Select(StockService.NormalizeCode).OfType<string>()
             .Distinct(StringComparer.Ordinal).Take(20).ToList();
@@ -2330,6 +2413,7 @@ public sealed partial class ConfigStore(string path)
         c.Display.HoldMaxMin = Math.Clamp(c.Display.HoldMaxMin, 0, 1440);
         c.Display.RotationSec = Math.Clamp(c.Display.RotationSec, 5, 3600);
         c.Display.FinishToastSec = FinishToastSecJsonConverter.Snap(c.Display.FinishToastSec);
+        c.Display.FinishStyle = c.Display.FinishStyle is "card" ? "card" : "banner";
         c.Display.FinishVibrationPattern = c.Display.FinishVibrationPattern is "single" or "long" ? c.Display.FinishVibrationPattern : "default";
         c.Display.FinishVibrationStrength = c.Display.FinishVibrationStrength is "soft" or "medium" or "strong" ? c.Display.FinishVibrationStrength : "default";
         c.Display.FinishSoundVolume = Math.Clamp(c.Display.FinishSoundVolume, 10, 100);
@@ -2340,6 +2424,7 @@ public sealed partial class ConfigStore(string path)
         c.Display.StandbyGraceSec = Math.Clamp(c.Display.StandbyGraceSec, 3, 600);
         c.Lan ??= new();
         c.WifiAdb ??= new();
+        c.Usb ??= new();
         c.WindowsSession ??= new();
         c.Updates ??= new();
         c.Ping ??= new();
@@ -2352,11 +2437,14 @@ public sealed partial class ConfigStore(string path)
         var defaultClaude = ClaudeCredentialDir.KeyOf(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude"));
         c.Claude.ExtraCredentialDirs = (c.Claude.ExtraCredentialDirs ?? [])
             .OfType<ClaudeCredentialDir>()
-            .Select(d => new ClaudeCredentialDir { Label = d.Label?.Trim() ?? "", Dir = d.Dir?.Trim() ?? "" })
+            .Select(d => new ClaudeCredentialDir { Label = d.Label?.Trim() ?? "", Dir = d.Dir?.Trim() ?? "", NoQuota = d.NoQuota })
             .Select(d => (d, key: d.Label.Length is > 0 and <= ClaudeCredentialDir.MaxLabel && System.IO.Path.IsPathFullyQualified(d.FullPath()) ? d.TryKey() : null))
             .Where(x => x.key is not null && x.key != defaultClaude)
-            .DistinctBy(x => x.key).Select(x => x.d).DistinctBy(d => d.Label, StringComparer.OrdinalIgnoreCase).Take(10).ToArray();
-        // the other accounts of the API-key plans: a known provider, a label and a key, each account once
+            // one row per folder: the first row's label and folder stay, and a No quota card ticked on any of them counts
+            .GroupBy(x => x.key)
+            .Select(g => new ClaudeCredentialDir { Label = g.First().d.Label, Dir = g.First().d.Dir, NoQuota = g.Any(x => x.d.NoQuota) })
+            .DistinctBy(d => d.Label, StringComparer.OrdinalIgnoreCase).Take(10).ToArray();
+        // the other accounts of the quota providers: a known provider, a label and a key or path, each account once
         var quotaAccounts = (c.QuotaAccounts ?? [])
             .OfType<QuotaAccount>()
             .Select(a => new QuotaAccount
@@ -2365,9 +2453,16 @@ public sealed partial class ConfigStore(string path)
                 Label = (a.Label ?? "").Trim(),
                 Id = (a.Id ?? "").Trim(),
                 ApiKey = string.IsNullOrWhiteSpace(a.ApiKey) ? null : a.ApiKey.Trim(),
+                Path = (a.Path ?? "").Trim(),
             })
             .Where(a => QuotaAccount.Providers.Contains(a.Provider))
             .ToList();
+        // a folder/file account holds no key, and a key account holds no path
+        foreach (var account in quotaAccounts)
+        {
+            if (QuotaAccount.PathProviders.Contains(account.Provider)) account.ApiKey = null;
+            else account.Path = "";
+        }
         // an account without a label is named after its provider, so that its card says what it is
         foreach (var provider in quotaAccounts.Select(a => a.Provider).Distinct())
         {
@@ -2539,12 +2634,15 @@ public sealed partial class ConfigStore(string path)
         c.Klipper = KlipperConfig.Normalized(c.Klipper);
         c.Bambu = BambuConfig.Normalized(c.Bambu);
         c.OctoPrint = OctoPrintConfig.Normalized(c.OctoPrint);
+        c.TrueNas = TrueNasConfig.Normalized(c.TrueNas);
         c.Websites = WebsiteConfig.Normalized(c.Websites);
         c.Trello = TrelloConfig.Normalized(c.Trello);
         c.Gitea = GiteaConfig.Normalized(c.Gitea);
         c.Mail = MailConfig.Normalized(c.Mail);
         c.Jellyfin = JellyfinConfig.Normalized(c.Jellyfin);
         c.ComputerTime = ComputerTimeConfig.Normalized(c.ComputerTime);
+        c.Translations = TranslationOverrides.Normalized(c.Translations, out var droppedTranslations);
+        c.TranslationsDropped = droppedTranslations;
         c.PhoneMic ??= new();
         var mic = c.PhoneMic;
         if (!ScrcpyAudio.MicSources.Contains(mic.Source)) mic.Source = "mic-camcorder";
@@ -2770,6 +2868,18 @@ public sealed partial class ConfigStore(string path)
             return null;
         }
         if (Walk(r, 0) is { } error) return error;
+        if (r.Uses("session-ended"))
+        {
+            if (r.ForSec > 0 || r.Then == "night")
+                return $"Rule '{name}': a turn's end acts at once and cannot use forSec or night";
+            static bool NegatedEnd(RuleCondition c) =>
+                (c.Not && c.Uses("session-ended")) || (c.IsGroup && c.Conditions?.Any(x => x is not null && NegatedEnd(x)) == true);
+            if (NegatedEnd(r)) return $"Rule '{name}': a turn's end cannot be negated";
+            // the edge lasts one pass: a held value or toggle would only flicker —
+            // a turn-end rule acts once, like "Run once", never "while active"
+            if (r.Then != "notify" && r.WhileActive)
+                return $"Rule '{name}': a turn's end acts once and cannot hold a value or a switch while active";
+        }
         if (!r.HasDiscordEvent()) return null;
         if (r.ForSec > 0 || r.Then == "night")
             return $"Rule '{name}': Discord events cannot use forSec or night";

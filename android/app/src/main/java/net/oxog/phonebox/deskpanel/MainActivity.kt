@@ -75,6 +75,13 @@ class MainActivity : Activity(), SensorEventListener {
     private lateinit var web: WebView
     /** False when Android could not start its WebView (#385): the activity then only shows why. */
     private val hasWeb get() = ::web.isInitialized
+    private data class FullscreenView(
+        val overlay: FrameLayout,
+        val callback: WebChromeClient.CustomViewCallback,
+        val hadFullscreenFlag: Boolean,
+        val panelAccessibility: Int,
+    )
+    private var fullscreenView: FullscreenView? = null
     private val panelLanguageTag = Regex("auto|[a-z]{2}(-[A-Za-z]{2,4})?")
     // owner (GitHub's user and organization names) / repository
     private val gitHubRepo = Regex("[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}")
@@ -90,6 +97,12 @@ class MainActivity : Activity(), SensorEventListener {
     // Set first in onDestroy: dictation and stream callbacks already queued on the UI thread then skip the destroyed WebView.
     @Volatile private var destroyed = false
     private val dictation by lazy { Dictation(this) { script -> if (!destroyed) web.evaluateJavascript(script, null) } }
+    private val bluetoothMicLazy = lazy {
+        BluetoothMic(this) { up ->
+            runOnUiThread { if (!destroyed) web.evaluateJavascript("window.dispatchEvent(new CustomEvent('pb-audio-route', { detail: { callLink: $up } }))", null) }
+        }
+    }
+    private val bluetoothMic by bluetoothMicLazy
     private val haVoiceTtsLazy = lazy {
         HaVoiceTts(this) { active ->
             runOnUiThread {
@@ -580,6 +593,14 @@ class MainActivity : Activity(), SensorEventListener {
                     Log.e("PhoneBoxWeb", "${message.sourceId()}:${message.lineNumber()} ${message.message()}")
                 return true
             }
+
+            override fun onShowCustomView(view: View, callback: WebChromeClient.CustomViewCallback) {
+                showFullscreenView(panel, view, callback)
+            }
+
+            override fun onHideCustomView() {
+                if (hasWeb && panel === web) dismissFullscreenView(requestExit = false)
+            }
         }
         panel.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
@@ -605,7 +626,10 @@ class MainActivity : Activity(), SensorEventListener {
             // Old WebView without document-start scripts: hand the bridge key to the main frame only (evaluateJavascript
             // never runs in iframes), and only when it shows the panel. Bridge calls before it arrives get nothing.
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
-                if (view === web && screenPath != null) stopScreenVideo() // a reloaded panel no longer shows that picture
+                if (view === web) {
+                    dismissFullscreenView()
+                    if (screenPath != null) stopScreenVideo() // a reloaded panel no longer shows that picture
+                }
                 giveKey(view, url)
             }
             override fun onPageFinished(view: WebView, url: String?) {
@@ -719,6 +743,7 @@ class MainActivity : Activity(), SensorEventListener {
      *  The page restores its own night screen from storage; immersive mode and the standby screen hold are re-applied. */
     private fun recoverPanelWebView(gone: WebView) {
         if (destroyed || isFinishing || isDestroyed || gone !== web) return // a late callback from an old view
+        dismissFullscreenView(requestExit = false, restoreFocus = false)
         stopScreenVideo()
         screenSurface = null // goes with the old content view
         (gone.parent as? ViewGroup)?.removeView(gone)
@@ -969,6 +994,47 @@ class MainActivity : Activity(), SensorEventListener {
         }
     }
 
+    /** The WebView checks the user gesture and hands us the surface it uses for fullscreen content. Keep the panel
+     * attached and laid out behind it so page changes can still be handled, and respect the phone's chosen orientation. */
+    private fun showFullscreenView(panel: WebView, view: View, callback: WebChromeClient.CustomViewCallback) {
+        val parent = panel.parent as? FrameLayout
+        if (destroyed || !resumed || isFinishing || !hasWeb || panel !== web || fullscreenView != null ||
+            parent == null || view.parent != null) {
+            callback.onCustomViewHidden()
+            return
+        }
+        val overlay = FrameLayout(this).apply {
+            setBackgroundColor(0xFF000000.toInt())
+            isClickable = true // touches outside the custom view must not reach the panel underneath
+            isFocusableInTouchMode = true
+            addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        val flag = WindowManager.LayoutParams.FLAG_FULLSCREEN
+        fullscreenView = FullscreenView(overlay, callback, window.attributes.flags and flag != 0, panel.importantForAccessibility)
+        panel.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        parent.addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        window.addFlags(flag)
+        hideSystemUi()
+        if (!view.requestFocus()) overlay.requestFocus()
+    }
+
+    /** Back and lifecycle exits ask WebView to leave fullscreen; its own onHideCustomView only removes the overlay.
+     * Clear our state first since the callback can call onHideCustomView again. */
+    private fun dismissFullscreenView(requestExit: Boolean = true, restoreFocus: Boolean = true): Boolean {
+        val full = fullscreenView ?: return false
+        fullscreenView = null
+        (full.overlay.parent as? ViewGroup)?.removeView(full.overlay)
+        full.overlay.removeAllViews()
+        if (!full.hadFullscreenFlag) window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        if (hasWeb) {
+            web.importantForAccessibility = full.panelAccessibility
+            if (restoreFocus) web.requestFocus()
+        }
+        hideSystemUi()
+        if (requestExit) full.callback.onCustomViewHidden()
+        return true
+    }
+
     /**
      * The panel is made for touch, so a press of the main mouse button is handed to the page as a finger: a click taps,
      * a drag swipes between pages, a long press holds. A mouse shared from the computer (Input Leaf, Deskflow) sends its
@@ -1048,6 +1114,7 @@ class MainActivity : Activity(), SensorEventListener {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if (dismissFullscreenView()) return
         // Kiosk behaviour: Back does not leave the app, it returns to the first page.
         if (!hasWeb) return super.onBackPressed() // nothing to return to without the panel
         web.evaluateJavascript("window.onAndroidBack && window.onAndroidBack()", null)
@@ -1078,7 +1145,7 @@ class MainActivity : Activity(), SensorEventListener {
         try {
             if (Build.VERSION.SDK_INT >= 30) {
                 val am = getSystemService(ActivityManager::class.java)
-                am?.getHistoricalProcessExitReasons(packageName, 0, 1)?.firstOrNull()?.let {
+                am?.getHistoricalProcessExitReasons(packageName, 0, 0)?.firstOrNull { it.processName == packageName }?.let {
                     Log.i("PhoneBox", "previous run ended: reason ${it.reason}, ${it.description ?: "no description"}")
                 }
             }
@@ -1144,6 +1211,7 @@ class MainActivity : Activity(), SensorEventListener {
             resumed = false
             torch.set(false)
         }
+        dismissFullscreenView()
         cancelHaVoiceRequests()
         link.searchesAutomatically = false
         PhoneMediaMonitor.onChange = null
@@ -1163,6 +1231,7 @@ class MainActivity : Activity(), SensorEventListener {
     override fun onDestroy() {
         destroyed = true
         resumed = false
+        dismissFullscreenView(restoreFocus = false)
         cancelHaVoiceRequests()
         haVoiceExecutor.shutdownNow()
         PhoneMediaMonitor.onChange = null
@@ -1174,6 +1243,7 @@ class MainActivity : Activity(), SensorEventListener {
         standbyProbes.shutdownNow()
         fdChecks.shutdownNow()
         dictation.cancel(0)
+        if (bluetoothMicLazy.isInitialized()) bluetoothMic.release()
         if (haVoiceTtsLazy.isInitialized()) haVoiceTts.destroy()
         if (phoneAppsLazy.isInitialized()) phoneApps.close()
         if (appUpdateLazy.isInitialized()) { AppUpdate.onState = null; appUpdateLazy.value.close() }
@@ -1933,6 +2003,31 @@ class MainActivity : Activity(), SensorEventListener {
         }
 
         /**
+         * Whether sending the panel to the background would do anything: not while screen pinning holds it, and not when
+         * PhoneBox is the phone's home app (the system would bring it straight back). The panel hides its Minimize
+         * entries then, instead of showing a button that does nothing.
+         */
+        @JavascriptInterface
+        fun canMinimize(key: String): Boolean {
+            if (!ok(key)) return false
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            val pinned = if (am == null) false
+                else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
+                else @Suppress("DEPRECATION") am.isInLockTaskMode
+            if (pinned) return false
+            val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            val defaultHome = packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+            return defaultHome != packageName
+        }
+
+        /** Sends the panel to the background (the phone's Home screen or the last app shows); Recents brings it back. */
+        @JavascriptInterface
+        fun minimizePanel(key: String) {
+            if (!ok(key)) return
+            runOnUiThread { moveTaskToBack(true) }
+        }
+
+        /**
          * The phone's light/dark setting as "light" or "dark". The panel's "Follow system" theme asks here because the
          * WebView's prefers-color-scheme follows this activity's theme, which is always dark.
          */
@@ -1963,6 +2058,18 @@ class MainActivity : Activity(), SensorEventListener {
 
         @JavascriptInterface
         fun cancelListening(key: String, id: Int) { if (ok(key) && id > 0) dictation.cancel(id) }
+
+        /**
+         * Phone mic with a Bluetooth headset (the agent's phoneMic.bluetooth): holds the headset's call link while [on].
+         * The panel calls it while the phone mic is on and not muted, and again from time to time to reopen a dropped link.
+         */
+        @JavascriptInterface
+        fun setBluetoothMic(key: String, on: Boolean) {
+            if (!ok(key)) return
+            // on the UI thread, as onDestroy is: the lazy is then never created after onDestroy checked isInitialized,
+            // which would leave a controller that nothing releases
+            runOnUiThread { if (!destroyed) bluetoothMic.set(on) }
+        }
 
         /**
          * Starts a feature-only JSON POST for the Home Assistant voice widget and returns immediately.
