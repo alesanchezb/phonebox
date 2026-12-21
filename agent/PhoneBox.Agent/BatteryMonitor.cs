@@ -367,7 +367,9 @@ public sealed partial class BatteryMonitor(ILogger<BatteryMonitor> log, ConfigSt
         if (kind is null or "other") kind = KindOf(model ?? file);
         var name = kind == "laptop" ? "This laptop" : model ?? file;
         var state = Field("state");
-        return new DeviceBattery(name, Math.Clamp(level, 0, 100), kind, state is null ? null : state is "charging" or "fully-charged");
+        // "pending-charge" is a battery on the charger that waits to charge: a laptop held at its charge threshold
+        // (TLP, a vendor's conservation mode) says so all day. It is on power, so the low battery rule must not count it.
+        return new DeviceBattery(name, Math.Clamp(level, 0, 100), kind, state is null ? null : state is "charging" or "fully-charged" or "pending-charge");
     }
 
     /// <summary>The type line of `upower -i`: two spaces of indentation and no colon ("mouse", "battery", …).</summary>

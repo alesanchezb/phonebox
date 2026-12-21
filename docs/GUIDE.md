@@ -1660,7 +1660,7 @@ See [Voice channel rules](DISCORD.md#voice-channel-rules) for filters and exampl
 | a pushed value has had no update for N seconds (a sensor or a bridge stopped posting). A missing value (never pushed, deleted, or expired by its `ttl`) counts at once, however recent its last push, but only after the agent has run for N seconds | |
 | an AI quota is above a percentage, has a percentage or less left, has an error (a refused key, an error from the provider, an account without a key), or has had no update for N minutes (a reading older than N minutes of a provider an enabled page still shows, whether or not its last refresh failed). The match picks providers and accounts by name or card id (`claude`, `zai`, `work`) | |
 | a GitHub review is requested · CI fails on my pull request | |
-| a device battery is low · the network is slow or unreachable | |
+| a device battery is low, not charging (on Linux with UPower, the laptop's own battery is one of them, as *This laptop*: match `laptop` for it alone; on the charger it counts as charging, even when it waits at a charge threshold) · the network is slow or unreachable | |
 | always (with the days and hours below, for schedules) | |
 
 Every rule can also be limited to **some days** and **some hours**, act only when its condition **lasts N seconds**,

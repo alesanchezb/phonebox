@@ -55,6 +55,31 @@ public class BatteryTests
         Assert.Equal(new DeviceBattery("This laptop", 57, "laptop", true), device);
     }
 
+    // A laptop held at its charge threshold (here a Lenovo in conservation mode, 70-80 %) waits on the charger: it is on
+    // power, so a "device battery is below" rule set above the threshold must not fire while it is plugged in.
+    [Theory]
+    [InlineData("pending-charge", true)]
+    [InlineData("fully-charged", true)]
+    [InlineData("discharging", false)]
+    [InlineData("pending-discharge", false)]
+    [InlineData("empty", false)]
+    public void ALaptopWaitingOnTheChargerIsOnPower(string state, bool onPower)
+    {
+        var device = BatteryMonitor.LinuxDevice("/org/freedesktop/UPower/devices/battery_BAT0", $"""
+              native-path:          BAT0
+              model:                5B10X026
+              power supply:         yes
+              battery
+                present:             yes
+                state:               {state}
+                percentage:          83%
+                charge-start-threshold:        70%
+                charge-end-threshold:          80%
+            """);
+
+        Assert.Equal(new DeviceBattery("This laptop", 83, "laptop", onPower), device);
+    }
+
     [Theory]
     [InlineData("mouse", "mouse")]
     [InlineData("keyboard", "keyboard")]
