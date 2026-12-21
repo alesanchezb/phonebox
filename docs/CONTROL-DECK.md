@@ -56,7 +56,10 @@ preview data and catalog entries do not replace those checks.
    monitors from DDC/CI through `ddcutil` (VCP 0x10). That needs the package and the `i2c-dev` module
    (`echo i2c-dev | sudo tee /etc/modules-load.d/i2c-dev.conf`, then reboot or `sudo modprobe i2c-dev`); ddcutil's
    udev rule gives the logged-in user access to the buses. The monitors are looked for at most once a minute, and only
-   while a phone shows the brightness widget.
+   while a phone shows the brightness widget. Some monitors take the level in one picture mode and ignore it in
+   another: a BenQ GW2791 in its Standard mode shows the new level in its own menu, but the screen doesn't change, not
+   even with its buttons; in its Coding mode it follows. When a monitor's menu shows the level but the screen stays the
+   same, try another picture mode.
 4. Add a template or individual widgets under **Pages**, enable needed control permissions, then Save. Template
    creation does not install external applications or create executable bindings automatically.
 
