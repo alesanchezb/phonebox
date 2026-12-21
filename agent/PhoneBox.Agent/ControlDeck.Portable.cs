@@ -14,7 +14,10 @@ internal sealed class PortableDeckNative(
     Func<IReadOnlyList<string>, PortableDeckNative.Capture?>? captureStarter = null,
     Func<string?>? pipeWireDefaultSink = null,
     Func<IReadOnlyList<string>, PortableDeckNative.Capture?>? pipeWireCaptureStarter = null,
-    MacDeckAudio? mac = null) : IDeckNative
+    MacDeckAudio? mac = null,
+    LinuxBacklight? backlight = null,
+    LinuxDdc? ddc = null,
+    LinuxPower? power = null) : IDeckNative
 {
     private const long PlayerCacheTtlMs = 15_000;
     private readonly Lock _gate = new();
@@ -61,17 +64,34 @@ internal sealed class PortableDeckNative(
     public bool CanRouteApplications => pulse is not null && (pulse.HasAnswered || pulse.Read() is not null);
     public int? RouteApplication(string application, string deviceId, CancellationToken ct = default) =>
         pulse?.Route(application, deviceId, ct);
-    /// <summary>KDE Plasma's displays (PowerDevil's brightness service); none elsewhere.</summary>
-    public IReadOnlyList<DeckMonitor> Monitors() => brightness?.List() ?? [];
-    public bool Brightness(string id, int value) => brightness?.Set(id, value) ?? false;
-    public IReadOnlyList<DeckItem> PowerPlans() => [];
+    /// <summary>KDE Plasma's displays (PowerDevil's brightness service, the laptop panel and external monitors alike);
+    /// elsewhere on Linux the laptop's own panel (the kernel's backlight, set through logind) and the monitors that answer
+    /// DDC/CI (ddcutil). None on macOS.</summary>
+    public IReadOnlyList<DeckMonitor> Monitors() => Monitors(true);
+    /// <param name="readLevels">False: ddcutil does not talk to the monitors (the brightness widget is not shown).</param>
+    public IReadOnlyList<DeckMonitor> Monitors(bool readLevels) =>
+        brightness?.List() is { Count: > 0 } plasma ? plasma : [.. backlight?.List() ?? [], .. ddc?.List(readLevels) ?? []];
+    public bool Brightness(string id, int value) =>
+        id.StartsWith(LinuxBacklight.Prefix, StringComparison.Ordinal) ? backlight?.Set(id, value) ?? false
+        : id.StartsWith(LinuxDdc.Prefix, StringComparison.Ordinal) ? ddc?.Set(id, value) ?? false
+        : brightness?.Set(id, value) ?? false;
+    /// <summary>power-profiles-daemon's profiles on Linux; none on macOS.</summary>
+    public IReadOnlyList<DeckItem> PowerPlans() => power?.Plans() ?? [];
     /// <summary>niri's workspaces (its IPC socket); other desktops have no workspace list the agent can read.</summary>
     public IReadOnlyList<DeckDesktop> Desktops(bool previews = false) =>
         OperatingSystem.IsLinux() && Niri.Applies ? Niri.Desktops(previews) : [];
     public byte[]? DesktopPreview(long id) => OperatingSystem.IsLinux() ? Niri.Preview(id) : null;
     public bool FocusDesktop(long id) => OperatingSystem.IsLinux() && Niri.Applies && Niri.FocusWorkspace(id);
+    /// <summary>niri's previous / next workspace; on Linux also the power plans and sleep, restart, shut down and hibernate
+    /// (logind). Nothing else here: the window and display actions are Windows'.</summary>
     public Task<bool> PlatformAction(string kind, string target, string? argument, int value, CancellationToken ct) =>
-        Task.FromResult(kind == "desktop" && OperatingSystem.IsLinux() && Niri.Applies && Niri.StepWorkspace(value));
+        Task.FromResult(kind switch
+        {
+            "desktop" => OperatingSystem.IsLinux() && Niri.Applies && Niri.StepWorkspace(value),
+            "power-plan" => power?.SetPlan(target) ?? false,
+            "power" => power?.Power(target) ?? false,
+            _ => false,
+        });
     public Task<IReadOnlyList<DeckMedia>> Media(CancellationToken ct) => Task.FromResult<IReadOnlyList<DeckMedia>>(media.Snapshot() is { } m
         ? [new("current", m.App, m.Title, m.Playing, m.PosMs, m.DurMs, m.CanSeek, false, false, false, "None")] : []);
     public Task<bool> MediaAction(string id, string action, long value, CancellationToken ct) =>

@@ -483,7 +483,7 @@ public static class Shortcuts
     /// The commands that turn the screens off in this Linux session, in the order to try. XWayland has no DPMS
     /// extension, so on Wayland <c>xset dpms force off</c> does nothing (and reported success): KDE Plasma turns them off
     /// through <c>kscreen-doctor -platform wayland --dpms off</c>, GNOME through Mutter's PowerSaveMode property over D-Bus. Both turn the
-    /// screens back on at the next input. X11 keeps <c>xset</c>. Another Wayland desktop gets no command, so the key
+    /// screens back on at the next input, and so does niri's <c>power-off-monitors</c>. X11 keeps <c>xset</c>. Another Wayland desktop gets no command, so the key
     /// reports that it can't instead of pretending.
     /// </summary>
     internal static IReadOnlyList<(string Tool, string[] Args)> LinuxMonitorOff(Func<string, string?> env)
@@ -493,6 +493,10 @@ public static class Shortcuts
         if (!wayland) return [("xset", ["dpms", "force", "off"])];
         var desktops = (env("XDG_CURRENT_DESKTOP") ?? "").Split(':', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         var commands = new List<(string, string[])>();
+        // niri powers the monitors back on at the next input, like the others; its socket says it is the compositor
+        // even when the session's desktop name was not passed on to the agent's service
+        if (desktops.Contains("niri", StringComparer.OrdinalIgnoreCase) || env("NIRI_SOCKET") is { Length: > 0 })
+            commands.Add(("niri", ["msg", "action", "power-off-monitors"]));
         // -platform wayland: with an inherited QT_QPA_PLATFORM=xcb, kscreen-doctor would talk to XWayland, print "DPMS is
         // only supported on Wayland" and still exit 0
         if (desktops.Contains("KDE", StringComparer.OrdinalIgnoreCase)) commands.Add(("kscreen-doctor", ["-platform", "wayland", "--dpms", "off"]));
@@ -544,7 +548,7 @@ public static class Shortcuts
         foreach (var (tool, args) in commands)
             if (Sh.Run(tool, args) is not null) return;
         throw new InvalidOperationException(commands.Count == 0
-            ? "turning the screens off is supported on X11, KDE Plasma and GNOME; this Wayland desktop is not one of them"
+            ? "turning the screens off is supported on X11, KDE Plasma, GNOME and niri; this Wayland desktop is not one of them"
             : $"could not turn the screens off ({string.Join(", ", commands.Select(c => c.Tool))} failed or is not installed)");
     }
 

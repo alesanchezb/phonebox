@@ -76,7 +76,7 @@ public sealed partial class ControlDeck : BackgroundService
         return new WindowsDeckNative(media, log);
 #else
         return new PortableDeckNative(audio, media, pulse: PulseDeckAudio.TryCreate(), brightness: KdeBrightness.TryCreate(),
-            mac: MacDeckAudio.TryCreate());
+            mac: MacDeckAudio.TryCreate(), backlight: LinuxBacklight.TryCreate(), ddc: LinuxDdc.TryCreate(), power: LinuxPower.TryCreate());
 #endif
     }
     internal ControlDeck(ConfigStore config, IDeckNative native, ILogger<ControlDeck> log, Func<long>? now = null, PushStore? push = null, AudioControl? master = null, SpotifyControl? spotify = null, RadioLogoCache? logos = null, PlexControl? plex = null, IVirtualCamera? camera = null, LinuxSilenceSink? silenceSink = null)

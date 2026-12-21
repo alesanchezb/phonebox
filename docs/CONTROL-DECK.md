@@ -50,7 +50,13 @@ preview data and catalog entries do not replace those checks.
 3. Use **List device, monitor and MIDI IDs** to identify actual hardware. Discovery of some DDC/CI displays can take
    several seconds; refresh the list after discovery finishes. Unsupported monitor brightness displays as unavailable.
    On Linux the displays come from KDE Plasma (6.2 or later): the same ones and levels as its own brightness slider,
-   through PowerDevil's `org.kde.ScreenBrightness` and `busctl`. Other desktops list none for now.
+   through PowerDevil's `org.kde.ScreenBrightness` and `busctl`. On other desktops (GNOME, niri, Sway, …) a laptop's
+   own panel comes from the kernel's backlight (`/sys/class/backlight`, set through logind's `SetBrightness`, which
+   needs no root or `video` group; a panel whose output is off, such as a closed lid, is left out), and external
+   monitors from DDC/CI through `ddcutil` (VCP 0x10). That needs the package and the `i2c-dev` module
+   (`echo i2c-dev | sudo tee /etc/modules-load.d/i2c-dev.conf`, then reboot or `sudo modprobe i2c-dev`); ddcutil's
+   udev rule gives the logged-in user access to the buses. The monitors are looked for at most once a minute, and only
+   while a phone shows the brightness widget.
 4. Add a template or individual widgets under **Pages**, enable needed control permissions, then Save. Template
    creation does not install external applications or create executable bindings automatically.
 
@@ -163,7 +169,13 @@ is `pulseaudio-utils` on Debian, Ubuntu and Fedora and `libpulse` on Arch) the a
 controls work too: every output and microphone with its volume, mute and channel balance, per-application volume
 and mute, and switching the default output and microphone, so the application mixer, application and device
 volume, balance, microphone, push-to-talk, emergency mute, audio profiles and output/input selection widgets work.
-Linux has one default device per direction, so all three Windows roles follow it. Monitor sources and streams a
+Linux has one default device per direction, so all three Windows roles follow it.
+On Linux with systemd, **Power plans** lists power-profiles-daemon's profiles (Power saver, Balanced, Performance;
+tuned-ppd answers the same way) over D-Bus, without `powerprofilesctl`, and **Power controls** sleep, restart, shut
+down and hibernate through logind (`systemctl suspend` and so on) when logind lets the user do it without a password:
+hibernate on a computer without a big enough swap answers that it is not supported. The power controls keep their
+desktop opt-in and hold-to-confirm. **Lock and displays**' *Display off* also works on niri (`power-off-monitors`,
+back on at the next input); *Lock* needs a screen locker that answers logind's lock signal. Monitor sources and streams a
 module made (the loopbacks of a virtual mixer, a combine sink) are left out; virtual sinks (`module-null-sink`)
 are listed as outputs, so the channels of a virtual mixer such as
 [KORVEX Audio Console](https://github.com/mikicolmena/KORVEX-Audio-Console) (local, MIT) show up as faders. Level meters

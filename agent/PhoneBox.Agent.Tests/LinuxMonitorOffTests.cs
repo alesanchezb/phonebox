@@ -35,6 +35,17 @@ public sealed class LinuxMonitorOffTests
     public void WaylandIsRecognisedByItsSocketAlone() =>
         Assert.Equal(["kscreen-doctor -platform wayland --dpms off"], Commands(("WAYLAND_DISPLAY", "wayland-1"), ("XDG_CURRENT_DESKTOP", "KDE")));
 
+    // niri powers the monitors back on at the next input, as the others do
+    [Fact]
+    public void NiriPowersTheMonitorsOff() =>
+        Assert.Equal(["niri msg action power-off-monitors"], Commands(("WAYLAND_DISPLAY", "wayland-1"), ("XDG_CURRENT_DESKTOP", "niri")));
+
+    // a service started before the session passed its desktop name on still finds niri's socket (SessionEnvironment)
+    [Fact]
+    public void NiriIsRecognisedByItsSocketAlone() =>
+        Assert.Equal(["niri msg action power-off-monitors"], Commands(("WAYLAND_DISPLAY", "wayland-1"),
+            ("NIRI_SOCKET", "/run/user/1000/niri.wayland-1.2208.sock")));
+
     [Theory]
     [InlineData("sway")]
     [InlineData("Hyprland")]
