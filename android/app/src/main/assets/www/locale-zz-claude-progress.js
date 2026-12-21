@@ -1,0 +1,28 @@
+// Claude Code task progress on the AI sessions widget: the settings switch (Settings › Claude Code).
+window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData || {}, {
+  "en": { "strings": { "s.claude.showProgress": "Show each Claude Code chat's task progress on the phone (how many of its tasks are done; with chat titles on, also the task names)" } },
+  "tr": { "strings": { "s.claude.showProgress": "Her Claude Code sohbetinin görev ilerlemesini telefonda göster (görevlerinin kaçının bittiği; sohbet başlıkları açıkken görev adları da)" } },
+  "de": { "strings": { "s.claude.showProgress": "Den Aufgabenfortschritt jedes Claude Code-Chats auf dem Telefon zeigen (wie viele Aufgaben erledigt sind; mit Chat-Titeln auch die Aufgabennamen)" } },
+  "fr": { "strings": { "s.claude.showProgress": "Afficher la progression des tâches de chaque conversation Claude Code sur le téléphone (combien de tâches sont faites ; avec les titres des conversations, aussi le nom des tâches)" } },
+  "es": { "strings": { "s.claude.showProgress": "Mostrar en el teléfono el avance de las tareas de cada chat de Claude Code (cuántas tareas van hechas; con los títulos de chat activados, también los nombres de las tareas)" } },
+  "it": { "strings": { "s.claude.showProgress": "Mostra sul telefono l'avanzamento delle attività di ogni chat di Claude Code (quante attività sono fatte; con i titoli delle chat attivi, anche i nomi delle attività)" } },
+  "pt": { "strings": { "s.claude.showProgress": "Mostrar no telefone o progresso das tarefas de cada conversa do Claude Code (quantas tarefas estão feitas; com os títulos das conversas ativos, também os nomes das tarefas)" } },
+  "pt-BR": { "strings": { "s.claude.showProgress": "Mostrar no celular o progresso das tarefas de cada conversa do Claude Code (quantas tarefas foram feitas; com os títulos das conversas ativados, também os nomes das tarefas)" } },
+  "ro": { "strings": { "s.claude.showProgress": "Afișează pe telefon progresul sarcinilor fiecărei conversații Claude Code (câte sarcini sunt gata; cu titlurile conversațiilor activate, și numele sarcinilor)" } },
+  "nl": { "strings": { "s.claude.showProgress": "Toon de taakvoortgang van elke Claude Code-chat op de telefoon (hoeveel taken klaar zijn; met chattitels aan ook de taaknamen)" } },
+  "pl": { "strings": { "s.claude.showProgress": "Pokazuj na telefonie postęp zadań każdego czatu Claude Code (ile zadań jest gotowych; z włączonymi tytułami czatów także nazwy zadań)" } },
+  "ru": { "strings": { "s.claude.showProgress": "Показывать на телефоне ход задач каждого чата Claude Code (сколько задач выполнено; при включённых названиях чатов — и названия задач)" } },
+  "el": { "strings": { "s.claude.showProgress": "Εμφάνιση στο τηλέφωνο της προόδου των εργασιών κάθε συνομιλίας Claude Code (πόσες εργασίες έχουν γίνει· με τους τίτλους συνομιλιών ενεργούς, και τα ονόματα των εργασιών)" } },
+  "vi": { "strings": { "s.claude.showProgress": "Hiển thị tiến độ công việc của từng cuộc trò chuyện Claude Code trên điện thoại (bao nhiêu việc đã xong; khi bật tiêu đề trò chuyện, cả tên các việc)" } },
+  "zh": { "strings": { "s.claude.showProgress": "在手机上显示每个 Claude Code 对话的任务进度（已完成多少任务；开启对话标题时也显示任务名称）" } },
+  "ja": { "strings": { "s.claude.showProgress": "各 Claude Code チャットのタスクの進み具合を電話に表示します（完了したタスクの数。チャットタイトルの表示がオンならタスク名も）" } },
+  "ko": { "strings": { "s.claude.showProgress": "각 Claude Code 채팅의 작업 진행 상황을 휴대폰에 표시 (완료된 작업 수, 채팅 제목이 켜져 있으면 작업 이름도)" } },
+  "id": { "strings": { "s.claude.showProgress": "Tampilkan progres tugas setiap obrolan Claude Code di ponsel (berapa tugas yang selesai; dengan judul obrolan aktif, juga nama tugasnya)" } },
+  "th": { "strings": { "s.claude.showProgress": "แสดงความคืบหน้างานของแต่ละแชต Claude Code บนโทรศัพท์ (งานเสร็จไปกี่งาน เมื่อเปิดชื่อแชตจะแสดงชื่องานด้วย)" } },
+  "uk": { "strings": { "s.claude.showProgress": "Показувати на телефоні поступ завдань кожного чату Claude Code (скільки завдань виконано; з увімкненими назвами чатів — і назви завдань)" } },
+  "hi": { "strings": { "s.claude.showProgress": "फ़ोन पर हर Claude Code चैट के कामों की प्रगति दिखाएँ (कितने काम पूरे हुए; चैट शीर्षक चालू होने पर कामों के नाम भी)" } },
+  "cs": { "strings": { "s.claude.showProgress": "Zobrazit na telefonu postup úkolů každého chatu Claude Code (kolik úkolů je hotovo; se zapnutými názvy chatů i názvy úkolů)" } },
+  "ar": { "strings": { "s.claude.showProgress": "إظهار تقدّم مهام كل محادثة Claude Code على الهاتف (كم مهمة اكتملت؛ ومع تشغيل عناوين المحادثات تظهر أسماء المهام أيضًا)" } },
+  "zh-Hant": { "strings": { "s.claude.showProgress": "在手機上顯示每個 Claude Code 對話的任務進度（已完成多少任務；開啟對話標題時也顯示任務名稱）" } },
+  "fa": { "strings": { "s.claude.showProgress": "نمایش پیشرفت کارهای هر گفتگوی Claude Code روی تلفن (چند کار انجام شده؛ با روشن بودن عنوان گفتگوها، نام کارها هم)" } }
+}));

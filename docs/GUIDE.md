@@ -1321,6 +1321,15 @@ phone, without an answer, or when you type in the terminal first, the turn ends 
 the phone** is on, and only when Claude Code passes it to the hook. A reply is an instruction like one typed in the
 terminal: Claude Code runs the tools it needs under the session's own permission mode.
 
+**Show each Claude Code chat's task progress on the phone** (Settings › General, next to the Claude Code options; off
+by default) adds "3/7 steps" to a Claude Code session's row on the AI sessions widget, and the list of its tasks, each
+with its state (✓ done, ◌ running, ○ waiting), to the session's details. It reads the task list Claude Code keeps for
+the chat (its TaskCreate and TaskUpdate tools) in `~/.claude/tasks/<session>/` (in the account's own folder for one
+of the other accounts below), with no hook. Only each task's name and state are read: its description is never kept or
+sent. The task running now and the tasks' names reach the phone only while **Show Claude Code chat titles on the
+phone** is also on, since Claude writes them from the chat; without it the phone gets the counts and states. Sessions
+inside WSL show no progress.
+
 With other Claude Code accounts set up (the folders under **Other Claude Code accounts**), *Install hook* and *Remove
 hook* also write the `settings.json` of each of those folders that exists, with the same backup. The settings list
 those files under the button before you press it, and a folder that doesn't exist is skipped, never created. Remove

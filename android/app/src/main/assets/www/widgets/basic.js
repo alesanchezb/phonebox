@@ -1774,7 +1774,7 @@ W.sessions = {
         // this task's own usage under the check card, fetched from that task's transcript
         stopUsage = workbuddyUsage(panel, s);
       }
-      // WorkBuddy step list: each step's name and status, shown when titles are shared
+      // WorkBuddy's or Claude Code's step list: each step's status, and its name when titles are shared
       const prog = D.work?.progress?.[s.id];
       if (prog && prog.steps && prog.steps.length > 0) {
         panel.append(h('div', 'session-section', tp('Steps')));
@@ -1906,14 +1906,18 @@ W.sessions = {
           // How far a WorkBuddy chat's own task list has got, keyed by the row's id. The agent sends an entry only
           // for a chat that has a list, so a row without one draws nothing rather than an empty "0/0" — a chat with
           // no plan is the ordinary case, not a state worth a line.
-          const prog = s.tool === 'workbuddy' ? (D.work?.progress?.[s.id] || null) : null;
+          // A Claude Code chat's list comes the same way (Settings › Claude Code › task progress). The row then
+          // carries the count and the running step only: the compact and full rows below follow WorkBuddy's own
+          // switch, and a Claude chat's whole list is in its details panel.
+          const prog = s.tool === 'workbuddy' || s.tool === 'claude' ? (D.work?.progress?.[s.id] || null) : null;
+          const rowDetail = s.tool === 'workbuddy' ? detail : 'off';
           // compact: a per-step segment bar under the meta line, one segment per step in its state (the agent
           // sends the states without the names when names are not shared); an older agent's frame has no list,
           // and the bar then draws plain blocks
-          const bar = prog && detail === 'compact' && prog.total > 0 ? h('span', 'sess-steps sess-steps-bar',
+          const bar = prog && rowDetail === 'compact' && prog.total > 0 ? h('span', 'sess-steps sess-steps-bar',
             prog.steps?.length ? prog.steps.map((st) => h('i', 'step-seg ' + st.status)) : Array.from({ length: Math.min(prog.total, 50) }, () => h('i', 'step-seg'))) : null;
           // full: every step's name and status expanded under the meta line, in the list's own order
-          const list = prog && detail === 'full' && prog.steps?.length ? h('span', 'sess-steps sess-steps-list',
+          const list = prog && rowDetail === 'full' && prog.steps?.length ? h('span', 'sess-steps sess-steps-list',
             prog.steps.map((st) => h('span', 'sess-step ' + st.status,
               h('span', 'sess-step-mark', st.status === 'completed' ? '✓' : st.status === 'in_progress' ? '◌' : '○'),
               h('span', 'sess-step-subject', st.subject || '—')))) : null;
@@ -1925,7 +1929,7 @@ W.sessions = {
               [s.model, s.effort].filter(Boolean).join(' · ') || statusText(s),
               // the running step's name, unless the full list below already shows it (past the 50 steps sent, it doesn't)
               prog ? tpv('{done}/{total} steps', { done: prog.done, total: prog.total })
-                + (prog.current && (detail !== 'full' || !prog.steps?.some((st) => st.status === 'in_progress')) ? ' · ' + prog.current : '') : '',
+                + (prog.current && (rowDetail !== 'full' || !prog.steps?.some((st) => st.status === 'in_progress')) ? ' · ' + prog.current : '') : '',
             ].filter(Boolean).join(' · ')), bar, list),
             h('span', 'ds', shortDur(Date.now() - s.since)),
             stale ? h('span', 'stale-badge', tp('stale')) : null);

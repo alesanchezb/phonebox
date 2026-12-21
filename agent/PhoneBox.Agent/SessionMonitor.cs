@@ -110,6 +110,16 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
         return (Shown(p.Sessions), p.ExtraDirs.GetValueOrDefault(sessionId));
     }
 
+    /// <summary>The Claude Code config folder a Claude row was read from, for its task list: the extra folder it came
+    /// from, or ~/.claude. Null for a row read inside WSL: its files are on the distro's share, which is read only for
+    /// an opened conversation and only while the distro runs, never on the feed's two-second clock.</summary>
+    internal string? ClaudeDirOf(string rowId)
+    {
+        if (_pub.ExtraDirs.TryGetValue(rowId, out var extra)) return extra;
+        if (_wslHomes.ContainsKey(rowId)) return null;
+        return Path.Combine(Home, ".claude");
+    }
+
     private IReadOnlyList<AgentSession> Shown(IReadOnlyList<AgentSession> all)
     {
         if (all.Any(s => s.Tool == "workbuddy") && config?.Get().WorkBuddy.Sessions != true)
@@ -1867,7 +1877,7 @@ public static class WorkFeed
     // again; the config file itself never leaves this computer). WorkBuddy rows are only sent
     // while sessions are shared, so the switches ride along every "work" frame for the card to read.
     public static object Build(SessionMonitor sessions, GitHubMonitor gh, WorkBuddyConfig? workbuddy = null,
-        bool hookInstalled = false, string? homeDir = null, HermesConfig? hermes = null)
+        bool hookInstalled = false, string? homeDir = null, HermesConfig? hermes = null, ClaudeConfig? claude = null)
     {
         // one published read for both the rows and the progress keyed by them: two Snapshot() calls could answer
         // across a refresh, and a progress entry would then name a row this frame does not carry
@@ -1888,7 +1898,8 @@ public static class WorkFeed
                 // the same check the readers themselves gate on.
                 editions = Editions(homeDir) },
             progress = Progress(rows, workbuddy?.ShowProgress == true, workbuddy?.ShareSessionTitles == true, homeDir,
-                steps: workbuddy is { ProgressDetail: not WorkBuddyProgressDetail.Off }),
+                steps: workbuddy is { ProgressDetail: not WorkBuddyProgressDetail.Off },
+                claude: claude, claudeDir: homeDir is null ? sessions.ClaudeDirOf : id => Path.Combine(homeDir, ".claude")),
             changes = Changes(rows, workbuddy?.ShowProgress == true, workbuddy?.ShareSessionTitles == true, homeDir),
         };
     }
@@ -1941,9 +1952,26 @@ public static class WorkFeed
     /// second switch: with it off the files are still read — "3/7" needs them — and only the step's subject is
     /// dropped, because that is the part that was written in the chat.
     /// </summary>
-    internal static Dictionary<string, WorkBuddyProgress> Progress(IReadOnlyList<AgentSession> rows, bool show, bool titles, string? homeDir, bool steps = false)
+    /// <param name="claude">Claude Code's switches: with its ShowProgress on, a Claude row gets the same entry from the
+    /// task list Claude Code keeps in its config folder (<paramref name="claudeDir"/> answers which one, by row id, or
+    /// null to skip the row). Its titles switch is Claude's own, and the details panel always gets the step states.</param>
+    internal static Dictionary<string, WorkBuddyProgress> Progress(IReadOnlyList<AgentSession> rows, bool show, bool titles, string? homeDir, bool steps = false,
+        ClaudeConfig? claude = null, Func<string, string?>? claudeDir = null)
     {
         var progress = new Dictionary<string, WorkBuddyProgress>(StringComparer.Ordinal);
+        if (claude is { ShowProgress: true } && claudeDir is not null)
+            foreach (var row in rows)
+            {
+                if (row.Tool != "claude" || !row.Id.StartsWith("claude:", StringComparison.Ordinal)) continue;
+                // one bad row must not fail the frame: see Changes above
+                try
+                {
+                    if (claudeDir(row.Id) is { } dir
+                        && WorkBuddyTasks.ForClaude(row.Id["claude:".Length..], dir, claude.ShareSessionTitles, steps: true) is { } p)
+                        progress[row.Id] = p;
+                }
+                catch (Exception) { /* skip this row; every other chat still gets its progress */ }
+            }
         if (!show) return progress;
         foreach (var row in rows)
         {

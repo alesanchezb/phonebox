@@ -292,12 +292,34 @@ public static class WorkBuddyTasks
         // tasks as this chat's. The team name used below needs no check: it is a folder name an enumeration returned.
         if (!WorkBuddyIds.Usable(sessionId)) return null;
 
-        if (ListOf(home, sessionId, edition) is not { } progress) return null;
-        // The steps and subject are kept in the cache beside the counts so that flipping a switch costs no
-        // re-parse; they are dropped here, the one place the value leaves for the phone. The step list goes only
-        // when the row draws it (progressDetail compact or full, <paramref name="steps"/>): with it off the phone
-        // gets what it got before, the count and the running step. Without the names switch the list keeps each
-        // step's state and loses its subject, which is the part written in the chat.
+        return Shared(ListOf(Path.Combine(home, edition.Folder), sessionId), titles, steps);
+    }
+
+    /// <summary>
+    /// A Claude Code chat's task progress. Claude Code files the list its TaskCreate and TaskUpdate tools keep the
+    /// same way WorkBuddy does (WorkBuddy took the format from it): one task per file under
+    /// &lt;config folder&gt;/tasks/&lt;sessionId&gt;/&lt;n&gt;.json, and an agent team's list under the team's name, found through
+    /// &lt;config folder&gt;/teams/&lt;name&gt;/config.json. <paramref name="claudeDir"/> is the config folder the chat's
+    /// row was read from (~/.claude or a CLAUDE_CONFIG_DIR); the switches mean what they mean in <see cref="For"/>.
+    /// </summary>
+    public static WorkBuddyProgress? ForClaude(string? sessionId, string claudeDir, bool titles = false, bool steps = false)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId) || string.IsNullOrWhiteSpace(claudeDir)) return null;
+        // the same rule as For: the id comes from a status file and becomes a path segment
+        if (!WorkBuddyIds.Usable(sessionId)) return null;
+        return Shared(ListOf(claudeDir, sessionId), titles, steps);
+    }
+
+    /// <summary>
+    /// The steps and subject are kept in the cache beside the counts so that flipping a switch costs no re-parse; they
+    /// are dropped here, the one place the value leaves for the phone. The step list goes only when the row draws it
+    /// (progressDetail compact or full, <paramref name="steps"/>): with it off the phone gets what it got before, the
+    /// count and the running step. Without the names switch the list keeps each step's state and loses its subject,
+    /// which is the part written in the chat.
+    /// </summary>
+    private static WorkBuddyProgress? Shared(WorkBuddyProgress? found, bool titles, bool steps)
+    {
+        if (found is not { } progress) return null;
         var list = !steps ? [] : titles ? progress.Steps : progress.Steps.Select(st => st with { Subject = null }).ToList();
         return progress with { Current = titles ? progress.Current : null, Steps = list };
     }
@@ -307,15 +329,16 @@ public static class WorkBuddyTasks
     /// ordinary answer — most chats never write a list — and it is also the moment a cached list for that folder, if
     /// one is left over from before the folder was removed, has to go.
     /// </summary>
-    private static WorkBuddyProgress? ListOf(string home, string sessionId, WorkBuddyEdition edition)
+    /// <param name="root">The data folder the lists are filed under: an edition's ~/.workbuddy, or a Claude Code config folder.</param>
+    private static WorkBuddyProgress? ListOf(string root, string sessionId)
     {
-        var own = Path.Combine(home, edition.Folder, "tasks", sessionId);
+        var own = Path.Combine(root, "tasks", sessionId);
         if (Directory.Exists(own)) return From(own);
         // A chat that runs as a team is filed under the team's name rather than its own session id, so looking only by
         // session id would leave every team chat — the case that most needs a progress line — blank. The session id
         // wins when both exist: it is the chat's own list, and a team name is shared by every chat in that team.
-        if (!Teams(home, edition).TryGetValue(sessionId, out var team)) { Drop(own); return null; }
-        var shared = Path.Combine(home, edition.Folder, "tasks", team);
+        if (!Teams(root).TryGetValue(sessionId, out var team)) { Drop(own); return null; }
+        var shared = Path.Combine(root, "tasks", team);
         if (Directory.Exists(shared)) return From(shared);
         Drop(shared);
         return null;
@@ -503,11 +526,11 @@ public static class WorkBuddyTasks
         return subject.Length > MaxSubject ? subject[..MaxSubject] + "…" : subject;
     }
 
-    /// <summary>Which team each lead session belongs to, read from ~/.workbuddy/teams/&lt;name&gt;/config.json.</summary>
-    private static Dictionary<string, string> Teams(string home, WorkBuddyEdition? edition = null)
+    /// <summary>Which team each lead session belongs to, read from &lt;data folder&gt;/teams/&lt;name&gt;/config.json
+    /// (~/.workbuddy/teams, or a Claude Code config folder's teams).</summary>
+    private static Dictionary<string, string> Teams(string dataRoot)
     {
-        edition ??= WorkBuddyEdition.Cn;
-        var root = Path.Combine(home, edition.Folder, "teams");
+        var root = Path.Combine(dataRoot, "teams");
         // never having made a team is the ordinary case, and it has to cost one stat rather than a folder walk
         var stamp = Stamp(root);
         lock (Gate)
