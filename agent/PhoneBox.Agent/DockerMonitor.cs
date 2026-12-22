@@ -91,18 +91,15 @@ public sealed class DockerMonitor(ConfigStore config, ILogger<DockerMonitor> log
             return;
         }
 
-        var fmt = FormatArg(cli);
-        var (code, output, error) = await Exec(cli, ct, "ps", "-a", "--format", fmt);
+        var (code, output, error) = await Exec(cli, ct, PsArgs(cli));
         if (code != 0 && clis.Count > 1)
         {
             foreach (var alt in clis.Where(c => c != cli))
             {
-                var altFmt = FormatArg(alt);
-                var res = await Exec(alt, ct, "ps", "-a", "--format", altFmt);
+                var res = await Exec(alt, ct, PsArgs(alt));
                 if (res.Code == 0)
                 {
                     cli = _activeCli = alt;
-                    fmt = altFmt;
                     (code, output, error) = res;
                     break;
                 }
@@ -123,16 +120,14 @@ public sealed class DockerMonitor(ConfigStore config, ILogger<DockerMonitor> log
         {
             foreach (var alt in clis.Where(c => c != cli))
             {
-                var altFmt = FormatArg(alt);
                 (int Code, string Out, string Err) res;
                 // one that hangs or fails is a command with no containers: docker's answer still stands
-                try { res = await Exec(alt, ct, "ps", "-a", "--format", altFmt); }
+                try { res = await Exec(alt, ct, PsArgs(alt)); }
                 catch (Exception) when (!ct.IsCancellationRequested) { continue; }
                 if (res.Code != 0) continue;
                 var altList = ParseContainers(res.Out, _stats);
                 if (altList.Count == 0) continue;
                 cli = _activeCli = alt;
-                fmt = altFmt;
                 output = res.Out; // the stats below parse the list again from it
                 list = altList;
                 break;
@@ -146,7 +141,7 @@ public sealed class DockerMonitor(ConfigStore config, ILogger<DockerMonitor> log
             _statsAt = DateTime.UtcNow;
             try
             {
-                var (sc, so, _) = await Exec(cli, ct, "stats", "--no-stream", "--format", fmt);
+                var (sc, so, _) = await Exec(cli, ct, "stats", "--no-stream", "--format", IsPodman(cli) ? "json" : "{{json .}}");
                 if (sc == 0)
                 {
                     _stats = ParseStats(so);
@@ -250,8 +245,20 @@ public sealed class DockerMonitor(ConfigStore config, ILogger<DockerMonitor> log
         return code == 0 ? null : FirstLine(error) ?? $"docker {action} failed";
     }
 
-    private static string FormatArg(string cli) =>
-        Path.GetFileNameWithoutExtension(cli).Equals("podman", StringComparison.OrdinalIgnoreCase) ? "json" : "{{json .}}";
+    private static bool IsPodman(string cli) =>
+        Path.GetFileNameWithoutExtension(cli).Equals("podman", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The container list, stopped ones included. For docker the template is <c>{{json .}}</c>, which serialises every
+    /// field, <c>.Size</c> too, and the docker CLI asks the daemon for each container's size whenever the template uses
+    /// that field, unless <c>--size</c> was given explicitly. The daemon then walks every container's writable layer
+    /// (stopped ones too, with <c>-a</c>): with a couple of dozen containers that took ~5 s of wall time and ~25 s of
+    /// dockerd's CPU per call, every few seconds while a Docker widget was shown, and the list never shows a size.
+    /// <c>--size=false</c> turns it off (0.03 s for the same list). Podman computes sizes only with <c>--size</c> and
+    /// keeps its own arguments.
+    /// </summary>
+    internal static string[] PsArgs(string cli) =>
+        IsPodman(cli) ? ["ps", "-a", "--format", "json"] : ["ps", "-a", "--size=false", "--format", "{{json .}}"];
 
     private Task<(int Code, string Out, string Err)> Exec(string cli, CancellationToken ct, params string[] args) =>
         RunnerOverride is { } fn ? fn(cli, ct, args) : Run(cli, ct, args);

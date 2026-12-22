@@ -244,6 +244,34 @@ public class DockerTests
     }
 
     [Fact]
+    public async Task DockerIsNeverAskedForTheContainersSizes()
+    {
+        // {{json .}} uses .Size, so without an explicit --size=false the docker CLI asks the daemon to measure every
+        // container's writable layer on each poll: seconds of wall time and several cores of dockerd while the widget
+        // was shown, for a field the list never shows. Podman measures only with --size and keeps its arguments.
+        var dir = Path.Combine(Path.GetTempPath(), "phonebox-docker-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var lists = new List<(string Cli, string[] Args)>();
+            var mon = TwoClis(dir, (cli, args) =>
+            {
+                if (args is ["ps", ..]) lists.Add((cli, args));
+                return args is ["ps", ..] ? (0, "", "") : (1, "", "unexpected");
+            });
+            await mon.SnapshotAsync();
+            // docker answered with none, so podman was asked too
+            Assert.Equal(["docker", "podman"], lists.Select(l => l.Cli));
+            Assert.Equal(["ps", "-a", "--size=false", "--format", "{{json .}}"], lists[0].Args);
+            Assert.Equal(["ps", "-a", "--format", "json"], lists[1].Args);
+            Assert.Equal(["ps", "-a", "--size=false", "--format", "{{json .}}"], DockerMonitor.PsArgs("/usr/bin/docker"));
+            Assert.Equal(["ps", "-a", "--size=false", "--format", "{{json .}}"], DockerMonitor.PsArgs(@"C:\Program Files\Docker\docker.exe"));
+            Assert.Equal(["ps", "-a", "--format", "json"], DockerMonitor.PsArgs("/opt/homebrew/bin/podman"));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public async Task NoContainersAnywhereIsAnEmptyListNotAnError()
     {
         var dir = Path.Combine(Path.GetTempPath(), "phonebox-docker-" + Guid.NewGuid().ToString("N"));
