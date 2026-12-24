@@ -101,7 +101,7 @@ test('Settings: an emptied port falls back to the one STARTTLS or TLS uses', asy
   await page.goto('/settings/');
   await page.waitForFunction(() => typeof cfg === 'object' && cfg && typeof renderMail === 'function');
   await page.evaluate(() => { cfg.mail = { enabled: true, accounts: [{ name: 'Work', host: 'imap.example.test', port: 143, startTls: true, username: 'me@example.test' }] }; renderMail(); });
-  await page.locator('#mailAccounts input[type=number]').evaluate((e) => { e.value = ''; e.dispatchEvent(new Event('input')); });
+  await page.locator('#mailAccounts input[type=number]:not(.mail-days)').evaluate((e) => { e.value = ''; e.dispatchEvent(new Event('input')); });
   expect(await page.evaluate(() => cfg.mail.accounts[0].port)).toBe(143);
 });
 

@@ -257,9 +257,10 @@ public static class Lan
         // the Gitea widget: the pull requests' repository, number, title, author and CI state (read-only; never the address
         // or the token)
         || path == "/api/gitea"
-        // the Mail widget: each account's name and unread counts (read-only; never the server, user name or password;
-        // /api/mail/test stays local)
-        || path == "/api/mail"
+        // the Mail widget: each account's name and unread counts, and the senders and subjects of unread messages only for a
+        // widget with that option on (never the server, user name or password), and opening a message on the PC and marking
+        // it as read, by the id the agent gave it, each an option of the widget the agent checks. /api/mail/test stays local
+        || path == "/api/mail" || path == "/api/mail/open" || path == "/api/mail/read"
         // the Jellyfin widget: titles, progress and who plays on what (read-only; never the address or the key), and a poster
         // by an id from that answer, so the phone never talks to the server itself; /api/jellyfin/test stays local
         || path == "/api/jellyfin" || path == "/api/jellyfin/poster"

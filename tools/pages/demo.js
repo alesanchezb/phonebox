@@ -130,6 +130,10 @@
   const allows = (c, test) => widgets(c).some((w) => test(w.type) && w.options?.control === true);
   const isObs = (type) => type === 'obs' || type.startsWith('obs-');
   // like AgentConfig.Widgets(enabledPagesOnly: true): what may control the computer comes from enabled pages only
+  // the Mail widget's unread messages (sender, subject) and those marked as read since the page was loaded
+  const MAIL_MESSAGES = [['Ana Ruiz', 'Invoice for December'], ['GitHub', '[phonebox] New comment on the calendar pull request'], ['Luis Ortega', ''],
+    ['Lena Fischer', 'Photos from Saturday'], ['Café Central', 'Your table for Friday'], ['Noor Haddad', 'Slides for Monday, second version'], ['bookings@example.test', 'Your trip is confirmed']];
+  const mailRead = new Set();
   const shownWidgets = (c) => widgets({ ...c, pages: (c.pages || []).filter((p) => p.enabled !== false) });
   // like PhotoFrame.Shown: a photos widget on an enabled page, or a page with a photo background from the Photo frame's
   // pictures turned on (a page's own picture needs no photos)
@@ -1399,18 +1403,38 @@
     }
     // Mail: made-up unread counts for the accounts in the config (never a server or a user name)
     if (path === '/api/mail/test' && method === 'POST') return json({ ok: true, errorKind: null, folders: [{ name: 'INBOX', unread: 3 }] });
-    if (path === '/api/mail') {
-      const c = (await config()).mail || { enabled: true, accounts: [{ name: 'Work', folders: 'INBOX, Clients' }, { name: 'Home' }] };
+    if (path === '/api/mail' || path === '/api/mail/open' || path === '/api/mail/read') {
+      const all = await config();
+      const c = all.mail || { enabled: true, accounts: [{ name: 'Work', folders: 'INBOX, Clients' }, { name: 'Home' }] };
       const made = [[3, 1], [0], [12]];
-      return json({ enabled: c.enabled === true, accounts: (c.accounts || []).slice(0, 4).map((a, i) => {
+      // the messages, their opening and their marking are options of the widget that asks, as the agent checks
+      const [pageId, widgetId] = String(q.get('widget') || '').split('/');
+      const w = (all.pages || []).find((p) => p.id === pageId && p.enabled !== false)?.widgets?.find((x) => x.id === widgetId && x.type === 'mail');
+      const may = (option) => c.enabled === true && w?.options?.messages === true && w.options[option] === true;
+      if (path !== '/api/mail') {
+        if (!may(path === '/api/mail/open' ? 'open' : 'markRead')) return json({ error: 'That is off for this widget' }, 400);
+        if (path === '/api/mail/read') mailRead.add(q.get('id'));
+        return json({ ok: true });
+      }
+      const listed = String(w?.options?.accounts || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+      const messages = [];
+      const accounts = (c.accounts || []).slice(0, 4).map((a, i) => {
         const name = String(a.name || '').trim() || 'Mail';
         if (c.enabled !== true) return { name, state: 'off', errorKind: null, unread: 0, folders: [], checked: null };
         const names = String(a.folders || '').split(',').map((f) => f.trim()).filter(Boolean);
         // a folder called "Missing" is not found, as on a server that has no such folder: the others still count
-        const folders = (names.length ? names : ['INBOX']).map((f, j) => ({ name: f, unread: made[i % 3][j] ?? 0 })).filter((f) => f.name !== 'Missing');
+        const folders = (names.length ? names : ['INBOX']).map((f, j) => {
+          const unread = Array.from({ length: made[i % 3][j] ?? 0 }, (_, n) => `${i}-${j}-${n}`).filter((id) => !mailRead.has(id));
+          if (!listed.length || listed.includes(name.toLowerCase())) for (const id of unread) {
+            const n = Number(id.split('-')[2]), [from, subject] = MAIL_MESSAGES[(i * 3 + j * 3 + n) % MAIL_MESSAGES.length];
+            messages.push({ id, account: name, from, subject, at: now() - (4 + i * 9 + j * 31 + n * n * 47) * 60000, web: a.host !== 'imap.example.net' });
+          }
+          return { name: f, unread: unread.length };
+        }).filter((f) => f.name !== 'Missing');
         const errorKind = names.includes('Missing') ? 'folder' : null;
         return { name, state: folders.length || !errorKind ? 'ok' : 'error', errorKind, unread: folders.reduce((n, f) => n + f.unread, 0), folders, checked: now() - 30000 };
-      }) });
+      });
+      return json({ enabled: c.enabled === true, accounts, messages: may('messages') ? messages.sort((x, y) => y.at - x.at) : null });
     }
     if (path === '/api/websites') {
       const c = (await config()).websites || { enabled: true, sites: [{ name: 'Home Assistant' }, { name: 'Jellyfin' }, { name: 'Blog' }] };

@@ -23,13 +23,15 @@ public sealed record MailTestResult(bool Ok, string? ErrorKind, IReadOnlyList<Ma
 
 /// <summary>
 /// Counts the unread messages of the IMAP accounts in the settings, each one only while a Mail widget on an enabled page
-/// or an enabled "unread mail" rule uses it: every <see cref="MailConfig.EverySec"/> seconds (120 by default, never less
-/// than 60), one count at a time per account however many phones look. A count signs in over TLS (validated, never
-/// skipped), asks <c>STATUS folder (UNSEEN)</c> for each folder and signs out. STATUS does not open the folder, so nothing
-/// is ever marked read, and no message, header or body is fetched. After the server refuses the password, the account is
-/// not asked again until its settings change. Only the kind of a failure is kept: its text can name the server or the user.
+/// or an enabled mail rule uses it: every <see cref="MailConfig.EverySec"/> seconds (120 by default, never less than 60),
+/// one count at a time per account however many phones look. A count signs in over TLS (validated, never skipped), asks
+/// <c>STATUS folder (UNSEEN)</c> for each folder and signs out. STATUS does not open the folder, so nothing is ever marked
+/// read, and no message, header or body is fetched. An account that counts only recent or Primary mail, or whose messages
+/// a widget lists or a "new mail" rule watches, is searched instead (see <see cref="SearchAsync"/>): read-only too. After
+/// the server refuses the password, the account is not asked again until its settings change. Only the kind of a failure is
+/// kept: its text can name the server or the user.
 /// </summary>
-public sealed class MailMonitor(ConfigStore config, ILogger<MailMonitor> log) : BackgroundService
+public sealed partial class MailMonitor(ConfigStore config, ILogger<MailMonitor> log) : BackgroundService
 {
     public const string WidgetType = "mail";
     public const string RuleTrigger = "mail-unread";
@@ -46,6 +48,11 @@ public sealed class MailMonitor(ConfigStore config, ILogger<MailMonitor> log) : 
         public void End() { lock (_gate) { _ended = true; Stop.Dispose(); } }
         public volatile MailAccountStatus? Last;
         public Task? Work;
+        public readonly MailInbox Inbox = new();
+        /// <summary>Held while the account is signed in: servers allow few sessions, and some only one.</summary>
+        public readonly SemaphoreSlim Session = new(1, 1);
+        /// <summary>Released to count now rather than at the end of the interval.</summary>
+        public readonly SemaphoreSlim Now = new(0, 1);
     }
 
     private readonly ConcurrentDictionary<string, Link> _links = new(StringComparer.OrdinalIgnoreCase);
@@ -88,31 +95,16 @@ public sealed class MailMonitor(ConfigStore config, ILogger<MailMonitor> log) : 
 
     /// <summary>
     /// The accounts in use: those a Mail widget on an enabled page (or in an enabled Smart Stack) lists, every one for a widget
-    /// that lists none, and those an enabled "unread mail" rule names, every one for a rule that names none.
+    /// that lists none, and those an enabled mail rule names, every one for a rule that names none.
     /// </summary>
-    internal static IEnumerable<MailAccount> InUse(AgentConfig c)
-    {
-        var wanted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var all = false;
-        foreach (var w in c.Widgets(enabledPagesOnly: true).Where(w => w.Type == WidgetType))
-        {
-            var names = Split(w.Str("accounts"), ',');
-            if (names.Length == 0) all = true; else wanted.UnionWith(names);
-        }
-        foreach (var r in c.Rules.Where(r => r.Enabled).SelectMany(r => r.Leaves()).Where(l => l.When == RuleTrigger))
-        {
-            var names = Split(r.Match, '|');
-            if (names.Length == 0) all = true; else wanted.UnionWith(names);
-        }
-        return all ? c.Mail.Accounts : c.Mail.Accounts.Where(a => wanted.Contains(a.Name!));
-    }
+    internal static IEnumerable<MailAccount> InUse(AgentConfig c) { var uses = Uses(c); return c.Mail.Accounts.Where(a => uses.ContainsKey(a.Name!)); }
 
     internal static string[] Split(string? text, char by) =>
         (text ?? "").Split(by, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     // JSON keeps the field boundaries; the password is in it so a new one is tried at once (the signature never leaves memory)
     internal static string Signature(MailAccount a, MailConfig cfg) => JsonSerializer.Serialize(new[]
-        { a.Host, a.Port.ToString(), a.StartTls.ToString(), a.Username, a.Password, string.Join('\n', MailConfig.FoldersOf(a)), cfg.EverySec.ToString() });
+        { a.Host, a.Port.ToString(), a.StartTls.ToString(), a.Username, a.Password, string.Join('\n', MailConfig.FoldersOf(a)), cfg.EverySec.ToString(), a.Days.ToString(), a.Primary.ToString() });
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
@@ -122,7 +114,8 @@ public sealed class MailMonitor(ConfigStore config, ILogger<MailMonitor> log) : 
             {
                 var all = config.Get();
                 var cfg = all.Mail;
-                var wanted = cfg.Enabled ? InUse(all).ToDictionary(a => a.Name!, StringComparer.OrdinalIgnoreCase) : [];
+                var uses = cfg.Enabled ? Uses(all) : [];
+                var wanted = cfg.Accounts.Where(a => uses.ContainsKey(a.Name!)).ToDictionary(a => a.Name!, StringComparer.OrdinalIgnoreCase);
                 var finished = new List<Task>();
                 foreach (var (name, link) in _links)
                     if (!wanted.TryGetValue(name, out var a) || Signature(a, cfg) != link.Signature)
@@ -140,8 +133,16 @@ public sealed class MailMonitor(ConfigStore config, ILogger<MailMonitor> log) : 
                         _refused.TryRemove(name, out _);
                 foreach (var (name, a) in wanted)
                 {
-                    if (_links.ContainsKey(name)) continue;
+                    if (_links.TryGetValue(name, out var running))
+                    {
+                        // a widget starts to list messages, or a rule to watch for them: read now, not in a minute or two
+                        if (running.Inbox.Wanted == uses[name]) continue;
+                        running.Inbox.Wanted = uses[name];
+                        if (uses[name] && running.Now.CurrentCount == 0) running.Now.Release();
+                        continue;
+                    }
                     var link = new Link { Signature = Signature(a, cfg), Stop = CancellationTokenSource.CreateLinkedTokenSource(ct) };
+                    link.Inbox.Wanted = uses[name];
                     _links[name] = link;
                     if (_refused.TryGetValue(name, out var refusal) && refusal.Signature == link.Signature)
                     {
@@ -175,28 +176,36 @@ public sealed class MailMonitor(ConfigStore config, ILogger<MailMonitor> log) : 
         while (!ct.IsCancellationRequested)
         {
             MailAccountStatus status;
-            try { status = await CountAsync(a, ct); }
+            try
+            {
+                await link.Session.WaitAsync(ct);
+                try
+                {
+                    status = await CountAsync(a, ct, link.Inbox);
+                    if (link.Last?.ErrorKind != status.ErrorKind || link.Last?.State != status.State)
+                        log.LogInformation("mail {Name}: {State} {Kind}", a.Name, status.State, status.ErrorKind ?? ""); // never the server or the user
+                    link.Last = status; // before the session is let go: a message marked read next is taken off this count
+                }
+                finally { link.Session.Release(); }
+            }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
-            if (link.Last?.ErrorKind != status.ErrorKind || link.Last?.State != status.State)
-                log.LogInformation("mail {Name}: {State} {Kind}", a.Name, status.State, status.ErrorKind ?? ""); // never the server or the user
-            link.Last = status;
             // a refused password is not tried again until the settings change: a server may lock an account that keeps trying
             if (status.ErrorKind == "auth") { _refused[a.Name!] = (link.Signature, status); return; }
             failures = status.State == Error ? failures + 1 : 0;
             // after a failure: 60 s, then twice as long each time, up to the account's interval; never under the minimum
             var wait = failures == 0 ? every
                 : TimeSpan.FromSeconds(Math.Min(every.TotalSeconds, MailConfig.MinEverySec * Math.Pow(2, Math.Min(failures - 1, 10))));
-            try { await Task.Delay(wait, ct); } catch (OperationCanceledException) { return; }
+            try { await link.Now.WaitAsync(wait, ct); } catch (OperationCanceledException) { return; }
         }
     }
 
     /// <summary>How long one count may take in all: past it, the account shows "timeout".</summary>
     internal static readonly TimeSpan CountLimit = TimeSpan.FromSeconds(30);
 
-    /// <summary>One count of <paramref name="a"/>: sign in, STATUS (UNSEEN) for each folder, sign out.</summary>
-    internal async Task<MailAccountStatus> CountAsync(MailAccount a, CancellationToken ct)
+    /// <summary>One count of <paramref name="a"/>: sign in, STATUS (UNSEEN) or a search for each folder, sign out.</summary>
+    internal async Task<MailAccountStatus> CountAsync(MailAccount a, CancellationToken ct, MailInbox? inbox = null)
     {
-        var (ok, kind, folders) = await CountFoldersAsync(a, CertificateCheck, ct);
+        var (ok, kind, folders) = await CountFoldersAsync(a, CertificateCheck, ct, inbox);
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         return new(a.Name!, ok ? Ok : Error, kind, folders.Sum(f => f.Unread), folders, now);
     }
@@ -216,35 +225,51 @@ public sealed class MailMonitor(ConfigStore config, ILogger<MailMonitor> log) : 
         return list.All(f => (f & ~unknown) == X509ChainStatusFlags.NoError) && list.Any(f => (f & unknown) != 0);
     }
 
+    private static ImapClient Client(RemoteCertificateValidationCallback? check)
+    {
+        var client = new ImapClient { Timeout = 20_000, CheckCertificateRevocation = true };
+        if (check is not null) client.ServerCertificateValidationCallback = check;
+        else if (OperatingSystem.IsMacOS()) client.ServerCertificateValidationCallback = (_, _, chain, errors) => RevocationOnlyUnknown(errors, chain?.ChainStatus.Select(st => st.Status));
+        return client;
+    }
+
+    private static async Task SignInAsync(ImapClient client, MailAccount a, CancellationToken ct)
+    {
+        // TLS from the start, or STARTTLS that must succeed: never a plain connection
+        await client.ConnectAsync(a.Host!, a.Port, a.StartTls ? SecureSocketOptions.StartTls : SecureSocketOptions.SslOnConnect, ct);
+        // one sign-in attempt: given a user name and a password, MailKit tries each SASL mechanism the server offers and
+        // then LOGIN, so one wrong password could count as three failures towards the server's lockout
+        if (OneMechanism(client.AuthenticationMechanisms) is { } mechanism)
+            await client.AuthenticateAsync(SaslMechanism.Create(mechanism, new System.Net.NetworkCredential(a.Username!, a.Password))!, ct);
+        else
+        {
+            client.AuthenticationMechanisms.Clear(); // the LOGIN command alone
+            await client.AuthenticateAsync(a.Username!, a.Password!, ct);
+        }
+    }
+
+    private static async Task<IMailFolder> FolderAsync(ImapClient client, string name, CancellationToken ct) =>
+        string.Equals(name, "INBOX", StringComparison.OrdinalIgnoreCase) ? client.Inbox : await client.GetFolderAsync(name, ct);
+
     private static async Task<(bool Ok, string? Kind, List<MailFolderCount> Folders)> CountFoldersAsync(MailAccount a,
-        RemoteCertificateValidationCallback? check, CancellationToken ct)
+        RemoteCertificateValidationCallback? check, CancellationToken ct, MailInbox? inbox = null)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(CountLimit);
-        using var client = new ImapClient { Timeout = 20_000, CheckCertificateRevocation = true };
-        if (check is not null) client.ServerCertificateValidationCallback = check;
-        else if (OperatingSystem.IsMacOS()) client.ServerCertificateValidationCallback = (_, _, chain, errors) => RevocationOnlyUnknown(errors, chain?.ChainStatus.Select(st => st.Status));
+        using var client = Client(check);
         var folders = new List<MailFolderCount>();
         try
         {
             if (string.IsNullOrEmpty(a.Password)) return (false, "auth", folders);
-            // TLS from the start, or STARTTLS that must succeed: never a plain connection
-            await client.ConnectAsync(a.Host!, a.Port, a.StartTls ? SecureSocketOptions.StartTls : SecureSocketOptions.SslOnConnect, deadline.Token);
-            // one sign-in attempt: given a user name and a password, MailKit tries each SASL mechanism the server offers and
-            // then LOGIN, so one wrong password could count as three failures towards the server's lockout
-            if (OneMechanism(client.AuthenticationMechanisms) is { } mechanism)
-                await client.AuthenticateAsync(SaslMechanism.Create(mechanism, new System.Net.NetworkCredential(a.Username!, a.Password)), deadline.Token);
-            else
-            {
-                client.AuthenticationMechanisms.Clear(); // the LOGIN command alone
-                await client.AuthenticateAsync(a.Username!, a.Password, deadline.Token);
-            }
+            await SignInAsync(client, a, deadline.Token);
+            var search = a.Days > 0 || a.Primary || inbox is { Wanted: true };
             string? folderError = null;
             foreach (var name in MailConfig.FoldersOf(a))
             {
                 try
                 {
-                    var folder = string.Equals(name, "INBOX", StringComparison.OrdinalIgnoreCase) ? client.Inbox : await client.GetFolderAsync(name, deadline.Token);
+                    var folder = await FolderAsync(client, name, deadline.Token);
+                    if (search) { folders.Add(new(name, await SearchAsync(client, folder, name, a, inbox, deadline.Token))); continue; }
                     // STATUS, not SELECT or EXAMINE: the folder is never opened, so nothing in it can be marked read
                     await folder.StatusAsync(StatusItems.Unread, deadline.Token);
                     folders.Add(new(name, folder.Unread));

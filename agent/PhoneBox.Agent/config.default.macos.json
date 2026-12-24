@@ -175,8 +175,9 @@
   "gitea": { "enabled": false },
   // Mail (off by default; Settings › General › Mail, see docs/MAIL.md). Each account: "name", "host", "port" (993, or 143
   // with "startTls"), "username", "password" (write-only; an app password for Gmail) and "folders" (comma-separated,
-  // INBOX when empty). Only unread counts are read, with STATUS, every "everySec" (at least 60) seconds while a Mail
-  // widget or an enabled "unread mail" rule uses the account. TLS is always required and checked.
+  // INBOX when empty); "days" counts only the last days' mail (0 = all) and "primary" only Gmail's Primary tab. Only unread
+  // counts are read, every "everySec" (at least 60) seconds while a Mail widget or an enabled mail rule uses the account;
+  // senders and subjects only for a widget that lists messages and a "new mail" rule. TLS is always required and checked.
   "mail": { "enabled": false, "everySec": 120, "accounts": [] },
   // Jellyfin widget (off by default; Settings › General › Jellyfin, see docs/JELLYFIN.md): "url" (https, or http to a private
   // address), "apiKey" (write-only in Settings) and "userId", the user whose lists are shown. None of these go to the phone.

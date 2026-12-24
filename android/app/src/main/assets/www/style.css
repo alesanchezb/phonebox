@@ -2550,7 +2550,35 @@ body[data-theme="white"] :is(.ml-new > .ml-count, .w-mail.ml-has-new .w-sub) { c
 @supports (color: color-mix(in srgb, red 50%, blue)) {
   body[data-theme="white"] :is(.ml-new > .ml-count, .w-mail.ml-has-new .w-sub) { color: color-mix(in srgb, var(--accent) 55%, #000); }
 }
-@container (max-height: 90px) { .w-mail .ml-folder { display: none; } .w-mail .ml-list { gap: 2px; } }
+/* the messages of a widget that lists them: the sender and the time over the subject, or all on one line where it is wide */
+.ml-msg { flex: none; display: flex; align-items: center; gap: 6px; }
+.ml-msg-main { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: 8px; border: 0; border-radius: 8px; padding: 3px 0; background: none; color: inherit; font: inherit; text-align: start; }
+button.ml-msg-main:active { background: rgba(255, 255, 255, .06); }
+.ml-msg-main > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ml-from { font-size: 13px; font-weight: 600; }
+[dir="rtl"] .ml-msg-main > span { text-align: right; }
+.ml-subject { grid-column: 1 / -1; grid-row: 2; font-size: 12.5px; color: var(--muted); }
+.ml-when { font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.ml-read { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .06); color: var(--muted); }
+.ml-read:active { background: rgba(255, 255, 255, .14); }
+.ml-read .ico { width: 16px; height: 16px; }
+.ml-marked .ml-msg-main { opacity: .45; }
+.ml-marked .ml-subject { text-decoration: line-through; }
+@container (min-width: 480px) {
+  .ml-msg-main { grid-template-columns: minmax(0, 28%) minmax(0, 1fr) auto; }
+  .ml-subject { grid-column: 2; grid-row: 1; }
+}
+@container (max-height: 90px) {
+  .w-mail .ml-folder { display: none; }
+  .w-mail .ml-list { gap: 2px; }
+  /* a line for each message */
+  .ml-msg-main { grid-template-columns: fit-content(45%) minmax(0, 1fr) auto; padding: 0; }
+  .ml-subject { grid-column: 2; grid-row: 1; }
+  .ml-read { display: none; }
+}
+@container (max-height: 130px) { .ml-with .ml-row:not(.ml-err) { display: none; } } /* the room is the messages' */
+@container (max-height: 90px) and (max-width: 239px) { .ml-when { display: none; } }
+@container (max-height: 56px) { .ml-msg ~ .ml-msg { display: none; } } /* room for one: the newest */
 /* Website status: one row per site, a coloured dot, the name and the code or the response time */
 .w-websites { padding: 9px 12px; display: flex; flex-direction: column; gap: 4px; }
 .ws-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }

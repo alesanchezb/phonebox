@@ -631,9 +631,14 @@ author, draft state and CI state, never the server's address, the token or a lin
 
 The **Mail** widget shows how many messages are unread in each of your IMAP accounts and folders. Add the accounts in
 **Settings › General › Mail** (for Gmail and most providers, with an app password) and press **Test**. The agent signs in
-over TLS and asks the server for the unread counts only, every 2 minutes while a widget or an enabled **there is unread
-mail** rule uses the account; it never opens a folder or marks anything read. The phone gets account and folder names,
-counts, each account's state, the kind of a failure and when it was counted. More in [MAIL.md](MAIL.md).
+over TLS and asks the server for the unread counts only, every 2 minutes while a widget or an enabled mail rule uses the
+account. The phone gets account and folder names, counts, each account's state, the kind of a failure and when it was
+counted.
+
+Three options of the widget go further, all off by default: it can **list the newest unread messages** (sender, subject and
+time), **open** one in the computer's browser with a tap (Gmail) and **mark one as read**, with three seconds to take it
+back. An account can count only its last days or, in Gmail, only the Primary tab. The **new mail arrives** rule acts once for
+each message, from anyone or from the accounts and senders you name. More in [MAIL.md](MAIL.md).
 
 ### Computer time
 
@@ -1684,6 +1689,7 @@ See [Voice channel rules](DISCORD.md#voice-channel-rules) for filters and exampl
 | a pushed value has had no update for N seconds (a sensor or a bridge stopped posting). A missing value (never pushed, deleted, or expired by its `ttl`) counts at once, however recent its last push, but only after the agent has run for N seconds | |
 | an AI quota is above a percentage, has a percentage or less left, has an error (a refused key, an error from the provider, an account without a key), or has had no update for N minutes (a reading older than N minutes of a provider an enabled page still shows, whether or not its last refresh failed). The match picks providers and accounts by name or card id (`claude`, `zai`, `work`) | |
 | a GitHub review is requested · CI fails on my pull request | |
+| there is unread mail (optionally in some accounts) · new mail arrives (optionally in some accounts or from some senders: `work\|ana@example.com`): once for each message; a notification's text can name its sender and subject, `{from}: {subject}` (see [MAIL.md](MAIL.md#the-rules)) | |
 | a device battery is low, not charging (on Linux with UPower, the laptop's own battery is one of them, as *This laptop*: match `laptop` for it alone; on the charger it counts as charging, even when it waits at a charge threshold) · the network is slow or unreachable | |
 | always (with the days and hours below, for schedules) | |
 

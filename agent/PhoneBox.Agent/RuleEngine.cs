@@ -10,7 +10,7 @@ namespace PhoneBox.Agent;
 /// marked "while active" undo their effect when the condition ends: the phone goes back to the page it was on and a pushed
 /// value is removed again.
 /// </summary>
-public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonitor sessions, MediaMonitor media, SystemMonitor system,
+public sealed partial class RuleEngine(ConfigStore config, PushStore push, SessionMonitor sessions, MediaMonitor media, SystemMonitor system,
     PrivacyMonitor privacy, CalendarMonitor calendar, ObsMonitor obs, QuotaMonitor quotas, GitHubMonitor github, BatteryMonitor batteries,
     PingMonitor ping, AudioControl audio, ILogger<RuleEngine> log, WebsiteMonitor? websites = null, TrelloMonitor? trello = null, MailMonitor? mail = null,
     DiscordMonitor? discord = null) : BackgroundService
@@ -175,16 +175,16 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
                 if (fromDiscord) log.LogInformation("rule {Id} fired", rule.Id);
                 else log.LogInformation("rule {Id} fired ({Detail})", rule.Id, detail);
                 // A panel may have missed or dismissed the last request. It coalesces holds by rule ID.
-                Do(rule, detail, st, refresh);
+                Do(rule, detail, st, refresh, subjects ?? []);
             }
             else if (sustained && st.StateActive && cooled && subjects?.Where(s => !st.Subjects.Contains(s.Key)).ToList() is { Count: > 0 } fresh)
             {
-                // Overlapping calendar windows can introduce new subjects while the rule stays active.
+                // Overlapping calendar windows, or mail that keeps coming, can introduce new subjects while the rule stays active.
                 _fired[rule.Id] = now;
                 foreach (var s in fresh) st.Subjects.Add(s.Key);
-                var again = string.Join(" · ", fresh.Select(s => s.Detail));
+                var again = Described(fresh);
                 log.LogInformation("rule {Id} fired again ({Detail})", rule.Id, again);
-                Do(rule, again, st);
+                Do(rule, again, st, about: fresh);
             }
             if (wasActive && !st.Active)
             {
@@ -304,7 +304,49 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
         Do(rule, "test");
     }
 
-    private void Do(RuleConfig r, string detail, RuleState? state = null, bool refreshing = false)
+    private const string MailKey = "mail|";
+
+    /// <summary>
+    /// What a rule says about the things it acts for: their names, and for new mail how many messages, with their account when
+    /// it is one. The detail is logged and can be pushed, so a sender or a subject is never part of it.
+    /// </summary>
+    private static string Described(IReadOnlyList<(string Key, string Detail)> subjects)
+    {
+        var parts = subjects.Where(s => !s.Key.StartsWith(MailKey, StringComparison.Ordinal)).Select(s => s.Detail).ToList();
+        var accounts = subjects.Where(s => s.Key.StartsWith(MailKey, StringComparison.Ordinal)).Select(s => s.Detail).ToList();
+        if (accounts.Count > 0)
+            parts.Add((accounts.Distinct().Count() == 1 ? accounts[0] + ": " : "") + (accounts.Count == 1 ? "1 new message" : $"{accounts.Count} new messages"));
+        return string.Join(" · ", parts);
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\{(detail|from|subject)\}")]
+    private static partial System.Text.RegularExpressions.Regex Placeholders();
+
+    /// <summary>
+    /// A notification's text with its placeholders filled in: {detail}, and the senders and subjects of the new messages the
+    /// rule acts for as {from} and {subject}. Those two are for a notification only, where its text asks for them: they go to
+    /// the phone, never into the log or a pushed value, which is kept in a file. <paramref name="about"/> is null for a test.
+    /// </summary>
+    private string Filled(string text, string detail, IReadOnlyList<(string Key, string Detail)>? about)
+    {
+        if (!text.Contains("{from}") && !text.Contains("{subject}")) return text.Replace("{detail}", detail);
+        var ids = (about ?? []).Where(s => s.Key.StartsWith(MailKey, StringComparison.Ordinal)).Select(s => s.Key[MailKey.Length..]).ToHashSet();
+        var messages = ids.Count == 0 ? [] : (mail?.New([]) ?? []).Where(m => ids.Contains(m.Id)).ToList();
+        static string List(IEnumerable<string> values, string separator)
+        {
+            var all = values.Where(v => v.Length > 0).Distinct().ToList();
+            return string.Join(separator, all.Take(3).Select(v => all.Count == 1 || v.Length <= 80 ? v : v[..(char.IsHighSurrogate(v[79]) ? 79 : 80)] + "…")) + (all.Count > 3 ? $" +{all.Count - 3}" : "");
+        }
+        // one pass over the text: a subject that holds "{from}" itself stays as it was written
+        return Placeholders().Replace(text, m => m.Groups[1].Value switch
+        {
+            "from" => about is null ? "test" : List(messages.Select(x => x.From), ", "),
+            "subject" => about is null ? "test" : List(messages.Select(x => x.Subject), " · "),
+            _ => detail,
+        });
+    }
+
+    private void Do(RuleConfig r, string detail, RuleState? state = null, bool refreshing = false, IReadOnlyList<(string Key, string Detail)>? about = null)
     {
         switch (r.Then)
         {
@@ -319,7 +361,7 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
                 var title = r.Name.Length > 0 ? r.Name : "PhoneBox";
                 var text = string.IsNullOrWhiteSpace(r.Text)
                     ? (r.HasDiscordEvent() ? "Discord" : detail)
-                    : r.Text.Replace("{detail}", detail);
+                    : Filled(r.Text, detail, about);
                 push.Emit("notify", JsonSerializer.SerializeToElement(new { title, text, level = r.Level ?? "info", wake = r.Level is "warn" or "error", sound = r.Sound ? true : (bool?)null }));
                 break;
             case "push" when !string.IsNullOrWhiteSpace(r.Key) && PushStore.ValidKey(r.Key):
@@ -675,6 +717,14 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
                 // the number only: never a sender or a subject
                 var (unread, accounts) = mail?.Unread(names) ?? (0, []);
                 return unread == 0 ? (false, "") : (true, accounts.Count == 1 ? $"{accounts[0]}: {unread} unread" : $"{unread} unread");
+            }
+            case "mail-new":
+            {
+                // each message is a subject of its own, so one that arrives while the rule is active makes it act again
+                var arrived = mail?.New(names) ?? [];
+                if (arrived.Count == 0) return (false, "");
+                subjects = arrived.Select(m => (MailKey + m.Id, m.Account)).ToList();
+                return (true, Described(subjects));
             }
             case "website-down":
             {

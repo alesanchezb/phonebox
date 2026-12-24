@@ -1,13 +1,13 @@
 'use strict';
-// PhoneBox interface translations for the Mail widget (unread counts), its settings and its rule (docs/MAIL.md). See
-// docs/DEVELOPMENT.md for the locale checks.
+// PhoneBox interface translations for the Mail widget's counts, the Mail settings and the "there is unread mail" rule
+// (docs/MAIL.md); its messages' texts are in locale-zz-mail-messages.js. See docs/DEVELOPMENT.md for the locale checks.
 // Loads after locale-zz-night.js and uses its deep merge (check-release.py parses the literal below).
 window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData || {}, {
   "en": {
     "strings": {
       "s.mail.title": "Mail",
-      "s.mail.enable": "Count unread mail (for the Mail widget and the \"there is unread mail\" rule)",
-      "s.mail.hint": "Counts only: the agent signs in to each IMAP account over TLS and asks the server how many messages are unread in each folder, only while a Mail widget or an enabled rule uses the account. It never opens a folder, reads a message or marks anything read. For Gmail and most providers, make an app password. The server, the user name and the password stay on this computer and never reach the phone or the log; the password is write-only. See docs/MAIL.md.",
+      "s.mail.enable": "Check unread mail (for the Mail widget and the mail rules)",
+      "s.mail.hint": "The agent signs in to each IMAP account over TLS, only while a Mail widget or an enabled rule uses it, and asks how many messages are unread in each folder. Senders and subjects are read only for a Mail widget that lists messages and for a \"new mail arrives\" rule; the text of a message never is, and nothing is marked as read unless you tap its button in the widget. For Gmail and most providers, make an app password. The server, the user name and the password stay on this computer and never reach the phone or the log; the password is write-only. See docs/MAIL.md.",
       "s.mail.every": "Count every (seconds, at least 60)",
       "s.mail.add": "＋ Add an account",
       "s.mail.name": "Name",
@@ -35,8 +35,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "tr": {
     "strings": {
       "s.mail.title": "Posta",
-      "s.mail.enable": "Okunmamış postaları say (Posta widget'ı ve \"okunmamış posta var\" kuralı için)",
-      "s.mail.hint": "Yalnızca sayılar: ajan her IMAP hesabına TLS ile giriş yapar ve sunucuya her klasörde kaç okunmamış ileti olduğunu sorar; bunu yalnızca bir Posta widget'ı veya etkin bir kural hesabı kullanırken yapar. Hiçbir klasörü açmaz, ileti okumaz ve hiçbir şeyi okundu olarak işaretlemez. Gmail ve çoğu sağlayıcı için bir uygulama şifresi oluşturun. Sunucu, kullanıcı adı ve şifre bu bilgisayarda kalır, telefona veya günlüğe asla gitmez; şifre yalnızca yazılabilir. Bkz. docs/MAIL.md.",
+      "s.mail.enable": "Okunmamış postaları denetle (Posta widget'ı ve posta kuralları için)",
+      "s.mail.hint": "Ajan her IMAP hesabına TLS ile, yalnızca bir Posta widget'ı veya etkin bir kural onu kullanırken giriş yapar ve her klasörde kaç okunmamış ileti olduğunu sorar. Gönderen ve konu yalnızca iletileri listeleyen bir Posta widget'ı ve \"yeni posta geliyor\" kuralı için okunur; ileti metni asla okunmaz ve widget'taki düğmesine dokunmadıkça hiçbir şey okundu olarak işaretlenmez. Gmail ve çoğu sağlayıcı için bir uygulama şifresi oluşturun. Sunucu, kullanıcı adı ve şifre bu bilgisayarda kalır, telefona veya günlüğe asla gitmez; şifre yalnızca yazılabilir. Bkz. docs/MAIL.md.",
       "s.mail.every": "Sayma aralığı (saniye, en az 60)",
       "s.mail.add": "＋ Hesap ekle",
       "s.mail.name": "Ad",
@@ -62,7 +62,6 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "catalog": {
       "Mail": "Posta",
-      "Unread mail in your IMAP accounts: a count for each account and folder, read by the computer without opening or marking anything (counts only; set the accounts up in Settings › General › Mail, see docs/MAIL.md).": "IMAP hesaplarınızdaki okunmamış postalar: her hesap ve klasör için bir sayı, bilgisayar tarafından hiçbir şey açılmadan veya işaretlenmeden okunur (yalnızca sayılar; hesapları Ayarlar › Genel › Posta bölümünden kurun, bkz. docs/MAIL.md).",
       "Accounts to show, by name, separated by commas (empty = all)": "Gösterilecek hesaplar, ada göre, virgülle ayrılmış (boş = tümü)",
       "Show each folder's count": "Her klasörün sayısını göster",
       "there is unread mail": "okunmamış posta var",
@@ -72,8 +71,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "de": {
     "strings": {
       "s.mail.title": "E-Mail",
-      "s.mail.enable": "Ungelesene E-Mails zählen (für das E-Mail-Widget und die Regel „es gibt ungelesene E-Mails“)",
-      "s.mail.hint": "Nur Zählungen: Der Agent meldet sich per TLS bei jedem IMAP-Konto an und fragt den Server, wie viele Nachrichten in jedem Ordner ungelesen sind, nur solange ein E-Mail-Widget oder eine aktive Regel das Konto nutzt. Er öffnet nie einen Ordner, liest keine Nachricht und markiert nichts als gelesen. Für Gmail und die meisten Anbieter erstellst du ein App-Passwort. Server, Benutzername und Passwort bleiben auf diesem Computer und gelangen nie aufs Telefon oder ins Protokoll; das Passwort ist nur schreibbar. Siehe docs/MAIL.md.",
+      "s.mail.enable": "Ungelesene E-Mails prüfen (für das E-Mail-Widget und die E-Mail-Regeln)",
+      "s.mail.hint": "Der Agent meldet sich per TLS bei jedem IMAP-Konto an, nur solange ein E-Mail-Widget oder eine aktive Regel es nutzt, und fragt, wie viele Nachrichten in jedem Ordner ungelesen sind. Absender und Betreff werden nur für ein E-Mail-Widget gelesen, das Nachrichten auflistet, und für eine Regel „neue E-Mails eintreffen“; der Text einer Nachricht nie, und nichts wird als gelesen markiert, außer du tippst auf die Schaltfläche im Widget. Für Gmail und die meisten Anbieter erstellst du ein App-Passwort. Server, Benutzername und Passwort bleiben auf diesem Computer und gelangen nie aufs Telefon oder ins Protokoll; das Passwort ist nur schreibbar. Siehe docs/MAIL.md.",
       "s.mail.every": "Zählen alle (Sekunden, mindestens 60)",
       "s.mail.add": "＋ Konto hinzufügen",
       "s.mail.name": "Name",
@@ -99,7 +98,6 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "catalog": {
       "Mail": "E-Mail",
-      "Unread mail in your IMAP accounts: a count for each account and folder, read by the computer without opening or marking anything (counts only; set the accounts up in Settings › General › Mail, see docs/MAIL.md).": "Ungelesene E-Mails deiner IMAP-Konten: eine Zahl je Konto und Ordner, vom Computer gelesen, ohne etwas zu öffnen oder zu markieren (nur Zählungen; Konten unter Einstellungen › Allgemein › E-Mail einrichten, siehe docs/MAIL.md).",
       "Accounts to show, by name, separated by commas (empty = all)": "Anzuzeigende Konten, nach Name, durch Kommas getrennt (leer = alle)",
       "Show each folder's count": "Die Zahl jedes Ordners anzeigen",
       "there is unread mail": "es gibt ungelesene E-Mails",
@@ -109,8 +107,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "fr": {
     "strings": {
       "s.mail.title": "Courriel",
-      "s.mail.enable": "Compter les courriels non lus (pour le widget Courriel et la règle « il y a des courriels non lus »)",
-      "s.mail.hint": "Décomptes uniquement : l'agent se connecte à chaque compte IMAP en TLS et demande au serveur combien de messages sont non lus dans chaque dossier, seulement tant qu'un widget Courriel ou une règle active utilise le compte. Il n'ouvre jamais un dossier, ne lit aucun message et ne marque rien comme lu. Pour Gmail et la plupart des fournisseurs, créez un mot de passe d'application. Le serveur, l'identifiant et le mot de passe restent sur cet ordinateur et n'atteignent jamais le téléphone ni le journal ; le mot de passe est en écriture seule. Voir docs/MAIL.md.",
+      "s.mail.enable": "Vérifier les courriels non lus (pour le widget Courriel et les règles de courriel)",
+      "s.mail.hint": "L'agent se connecte à chaque compte IMAP en TLS, seulement tant qu'un widget Courriel ou une règle active l'utilise, et demande combien de messages sont non lus dans chaque dossier. L'expéditeur et l'objet ne sont lus que pour un widget Courriel qui liste les messages et pour une règle « un nouveau courriel arrive » ; le texte d'un message ne l'est jamais, et rien n'est marqué comme lu tant que vous ne touchez pas son bouton dans le widget. Pour Gmail et la plupart des fournisseurs, créez un mot de passe d'application. Le serveur, l'identifiant et le mot de passe restent sur cet ordinateur et n'atteignent jamais le téléphone ni le journal ; le mot de passe est en écriture seule. Voir docs/MAIL.md.",
       "s.mail.every": "Compter toutes les (secondes, au moins 60)",
       "s.mail.add": "＋ Ajouter un compte",
       "s.mail.name": "Nom",
@@ -136,7 +134,6 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "catalog": {
       "Mail": "Courriel",
-      "Unread mail in your IMAP accounts: a count for each account and folder, read by the computer without opening or marking anything (counts only; set the accounts up in Settings › General › Mail, see docs/MAIL.md).": "Courriels non lus de vos comptes IMAP : un nombre de messages non lus par compte et par dossier, lu par l'ordinateur sans rien ouvrir ni marquer (décomptes uniquement ; configurez les comptes dans Paramètres › Général › Courriel, voir docs/MAIL.md).",
       "Accounts to show, by name, separated by commas (empty = all)": "Comptes à afficher, par nom, séparés par des virgules (vide = tous)",
       "Show each folder's count": "Afficher le compteur de chaque dossier",
       "there is unread mail": "il y a des courriels non lus",
@@ -146,8 +143,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "es": {
     "strings": {
       "s.mail.title": "Correo",
-      "s.mail.enable": "Contar el correo sin leer (para el widget Correo y la regla \"hay correo sin leer\")",
-      "s.mail.hint": "Solo conteos: el agente inicia sesión en cada cuenta IMAP por TLS y pregunta al servidor cuántos mensajes hay sin leer en cada carpeta, solo mientras un widget Correo o una regla activa usa la cuenta. Nunca abre una carpeta, lee un mensaje ni marca nada como leído. Para Gmail y la mayoría de los proveedores, crea una contraseña de aplicación. El servidor, el usuario y la contraseña se quedan en este equipo y nunca llegan al teléfono ni al registro; la contraseña es de solo escritura. Ver docs/MAIL.md.",
+      "s.mail.enable": "Revisar el correo sin leer (para el widget Correo y las reglas de correo)",
+      "s.mail.hint": "El agente inicia sesión en cada cuenta IMAP por TLS, solo mientras un widget Correo o una regla activa la usa, y pregunta cuántos mensajes hay sin leer en cada carpeta. El remitente y el asunto solo se leen para un widget Correo que lista mensajes y para una regla \"llega correo nuevo\"; el texto de un mensaje nunca se lee, y nada se marca como leído si no tocas su botón en el widget. Para Gmail y la mayoría de los proveedores, crea una contraseña de aplicación. El servidor, el usuario y la contraseña se quedan en este equipo y nunca llegan al teléfono ni al registro; la contraseña es de solo escritura. Ver docs/MAIL.md.",
       "s.mail.every": "Contar cada (segundos, al menos 60)",
       "s.mail.add": "＋ Añadir una cuenta",
       "s.mail.name": "Nombre",
@@ -173,7 +170,6 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "catalog": {
       "Mail": "Correo",
-      "Unread mail in your IMAP accounts: a count for each account and folder, read by the computer without opening or marking anything (counts only; set the accounts up in Settings › General › Mail, see docs/MAIL.md).": "Correo sin leer en tus cuentas IMAP: un conteo por cuenta y carpeta, leído por el ordenador sin abrir ni marcar nada (solo conteos; configura las cuentas en Ajustes › General › Correo, ver docs/MAIL.md).",
       "Accounts to show, by name, separated by commas (empty = all)": "Cuentas a mostrar, por nombre, separadas por comas (vacío = todas)",
       "Show each folder's count": "Mostrar el conteo de cada carpeta",
       "there is unread mail": "hay correo sin leer",
@@ -183,8 +179,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "it": {
     "strings": {
       "s.mail.title": "Posta",
-      "s.mail.enable": "Conta la posta non letta (per il widget Posta e la regola \"c'è posta non letta\")",
-      "s.mail.hint": "Solo conteggi: l'agente accede a ogni account IMAP via TLS e chiede al server quanti messaggi non letti ci sono in ogni cartella, solo mentre un widget Posta o una regola attiva usa l'account. Non apre mai una cartella, non legge alcun messaggio e non segna nulla come letto. Per Gmail e la maggior parte dei provider, crea una password per le app. Il server, il nome utente e la password restano su questo computer e non arrivano mai al telefono né al registro; la password è di sola scrittura. Vedi docs/MAIL.md.",
+      "s.mail.enable": "Controlla la posta non letta (per il widget Posta e le regole della posta)",
+      "s.mail.hint": "L'agente accede a ogni account IMAP via TLS, solo mentre un widget Posta o una regola attiva lo usa, e chiede quanti messaggi non letti ci sono in ogni cartella. Mittente e oggetto vengono letti solo per un widget Posta che elenca i messaggi e per una regola \"arriva nuova posta\"; il testo di un messaggio mai, e nulla viene segnato come letto se non tocchi il suo pulsante nel widget. Per Gmail e la maggior parte dei provider, crea una password per le app. Il server, il nome utente e la password restano su questo computer e non arrivano mai al telefono né al registro; la password è di sola scrittura. Vedi docs/MAIL.md.",
       "s.mail.every": "Conta ogni (secondi, almeno 60)",
       "s.mail.add": "＋ Aggiungi un account",
       "s.mail.name": "Nome",
@@ -210,7 +206,6 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "catalog": {
       "Mail": "Posta",
-      "Unread mail in your IMAP accounts: a count for each account and folder, read by the computer without opening or marking anything (counts only; set the accounts up in Settings › General › Mail, see docs/MAIL.md).": "Posta non letta nei tuoi account IMAP: un conteggio per account e cartella, letto dal computer senza aprire né segnare nulla (solo conteggi; configura gli account in Impostazioni › Generali › Posta, vedi docs/MAIL.md).",
       "Accounts to show, by name, separated by commas (empty = all)": "Account da mostrare, per nome, separati da virgole (vuoto = tutti)",
       "Show each folder's count": "Mostra il conteggio di ogni cartella",
       "there is unread mail": "c'è posta non letta",
@@ -220,8 +215,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "pt": {
     "strings": {
       "s.mail.title": "Correio",
-      "s.mail.enable": "Contar o correio não lido (para o widget Correio e a regra \"há correio não lido\")",
-      "s.mail.hint": "Só contagens: o agente inicia sessão em cada conta IMAP por TLS e pergunta ao servidor quantas mensagens estão por ler em cada pasta, só enquanto um widget Correio ou uma regra ativa usa a conta. Nunca abre uma pasta, lê uma mensagem nem marca nada como lido. Para o Gmail e a maioria dos fornecedores, crie uma palavra-passe de aplicação. O servidor, o utilizador e a palavra-passe ficam neste computador e nunca chegam ao telefone nem ao registo; a palavra-passe é só de escrita. Ver docs/MAIL.md.",
+      "s.mail.enable": "Verificar o correio não lido (para o widget Correio e as regras de correio)",
+      "s.mail.hint": "O agente inicia sessão em cada conta IMAP por TLS, só enquanto um widget Correio ou uma regra ativa a usa, e pergunta quantas mensagens estão por ler em cada pasta. O remetente e o assunto só são lidos para um widget Correio que lista mensagens e para uma regra \"chega correio novo\"; o texto de uma mensagem nunca é lido, e nada é marcado como lido se não tocar no respetivo botão no widget. Para o Gmail e a maioria dos fornecedores, crie uma palavra-passe de aplicação. O servidor, o utilizador e a palavra-passe ficam neste computador e nunca chegam ao telefone nem ao registo; a palavra-passe é só de escrita. Ver docs/MAIL.md.",
       "s.mail.every": "Contar a cada (segundos, pelo menos 60)",
       "s.mail.add": "＋ Adicionar uma conta",
       "s.mail.name": "Nome",
@@ -247,7 +242,6 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "catalog": {
       "Mail": "Correio",
-      "Unread mail in your IMAP accounts: a count for each account and folder, read by the computer without opening or marking anything (counts only; set the accounts up in Settings › General › Mail, see docs/MAIL.md).": "Correio não lido nas suas contas IMAP: uma contagem por conta e pasta, lida pelo computador sem abrir nem marcar nada (só contagens; configure as contas em Definições › Geral › Correio, ver docs/MAIL.md).",
       "Accounts to show, by name, separated by commas (empty = all)": "Contas a mostrar, por nome, separadas por vírgulas (vazio = todas)",
       "Show each folder's count": "Mostrar a contagem de cada pasta",
       "there is unread mail": "há correio não lido",
@@ -257,8 +251,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "pt-BR": {
     "strings": {
       "s.mail.title": "E-mail",
-      "s.mail.enable": "Contar e-mails não lidos (para o widget E-mail e a regra \"há e-mail não lido\")",
-      "s.mail.hint": "Só contagens: o agente entra em cada conta IMAP por TLS e pergunta ao servidor quantas mensagens estão não lidas em cada pasta, só enquanto um widget E-mail ou uma regra ativa usa a conta. Ele nunca abre uma pasta, lê uma mensagem nem marca nada como lido. Para o Gmail e a maioria dos provedores, crie uma senha de app. O servidor, o usuário e a senha ficam neste computador e nunca chegam ao celular nem ao log; a senha é somente gravação. Veja docs/MAIL.md.",
+      "s.mail.enable": "Verificar e-mails não lidos (para o widget E-mail e as regras de e-mail)",
+      "s.mail.hint": "O agente entra em cada conta IMAP por TLS, só enquanto um widget E-mail ou uma regra ativa a usa, e pergunta quantas mensagens estão não lidas em cada pasta. O remetente e o assunto só são lidos para um widget E-mail que lista mensagens e para uma regra \"chega um novo e-mail\"; o texto de uma mensagem nunca é lido, e nada é marcado como lido se você não tocar no botão dela no widget. Para o Gmail e a maioria dos provedores, crie uma senha de app. O servidor, o usuário e a senha ficam neste computador e nunca chegam ao celular nem ao log; a senha é somente gravação. Veja docs/MAIL.md.",
       "s.mail.every": "Contar a cada (segundos, no mínimo 60)",
       "s.mail.add": "＋ Adicionar uma conta",
       "s.mail.name": "Nome",
@@ -284,7 +278,6 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "catalog": {
       "Mail": "E-mail",
-      "Unread mail in your IMAP accounts: a count for each account and folder, read by the computer without opening or marking anything (counts only; set the accounts up in Settings › General › Mail, see docs/MAIL.md).": "E-mails não lidos nas suas contas IMAP: uma contagem por conta e pasta, lida pelo computador sem abrir nem marcar nada (só contagens; configure as contas em Configurações › Geral › E-mail, veja docs/MAIL.md).",
       "Accounts to show, by name, separated by commas (empty = all)": "Contas a mostrar, por nome, separadas por vírgulas (vazio = todas)",
       "Show each folder's count": "Mostrar a contagem de cada pasta",
       "there is unread mail": "há e-mail não lido",
@@ -294,8 +287,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "ro": {
     "strings": {
       "s.mail.title": "E-mail",
-      "s.mail.enable": "Numără e-mailurile necitite (pentru widgetul E-mail și regula „există e-mailuri necitite”)",
-      "s.mail.hint": "Doar numărători: agentul se conectează prin TLS la fiecare cont IMAP și întreabă serverul câte mesaje sunt necitite în fiecare dosar, doar cât timp un widget E-mail sau o regulă activă folosește contul. Nu deschide niciodată un dosar, nu citește niciun mesaj și nu marchează nimic drept citit. Pentru Gmail și majoritatea furnizorilor, creează o parolă de aplicație. Serverul, numele de utilizator și parola rămân pe acest computer și nu ajung niciodată la telefon sau în jurnal; parola este doar pentru scriere. Vezi docs/MAIL.md.",
+      "s.mail.enable": "Verifică e-mailurile necitite (pentru widgetul E-mail și regulile de e-mail)",
+      "s.mail.hint": "Agentul se conectează prin TLS la fiecare cont IMAP, doar cât timp un widget E-mail sau o regulă activă îl folosește, și întreabă câte mesaje sunt necitite în fiecare dosar. Expeditorul și subiectul sunt citite doar pentru un widget E-mail care listează mesajele și pentru o regulă „sosește un e-mail nou”; textul unui mesaj niciodată, iar nimic nu este marcat drept citit dacă nu atingi butonul lui din widget. Pentru Gmail și majoritatea furnizorilor, creează o parolă de aplicație. Serverul, numele de utilizator și parola rămân pe acest computer și nu ajung niciodată la telefon sau în jurnal; parola este doar pentru scriere. Vezi docs/MAIL.md.",
       "s.mail.every": "Numără la fiecare (secunde, cel puțin 60)",
       "s.mail.add": "＋ Adaugă un cont",
       "s.mail.name": "Nume",
@@ -321,7 +314,6 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "catalog": {
       "Mail": "E-mail",
-      "Unread mail in your IMAP accounts: a count for each account and folder, read by the computer without opening or marking anything (counts only; set the accounts up in Settings › General › Mail, see docs/MAIL.md).": "E-mailuri necitite în conturile tale IMAP: o numărătoare pentru fiecare cont și dosar, citită de computer fără a deschide sau marca nimic (doar numărători; configurează conturile în Setări › General › E-mail, vezi docs/MAIL.md).",
       "Accounts to show, by name, separated by commas (empty = all)": "Conturi de afișat, după nume, separate prin virgule (gol = toate)",
       "Show each folder's count": "Afișează numărul fiecărui dosar",
       "there is unread mail": "există e-mailuri necitite",
@@ -331,8 +323,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "nl": {
     "strings": {
       "s.mail.title": "E-mail",
-      "s.mail.enable": "Ongelezen e-mail tellen (voor de widget E-mail en de regel \"er is ongelezen e-mail\")",
-      "s.mail.hint": "Alleen tellingen: de agent meldt zich via TLS aan bij elk IMAP-account en vraagt de server hoeveel berichten er in elke map ongelezen zijn, alleen zolang een E-mail-widget of een actieve regel het account gebruikt. Hij opent nooit een map, leest geen bericht en markeert niets als gelezen. Maak voor Gmail en de meeste providers een app-wachtwoord. De server, de gebruikersnaam en het wachtwoord blijven op deze computer en komen nooit op de telefoon of in het logboek; het wachtwoord is alleen-schrijven. Zie docs/MAIL.md.",
+      "s.mail.enable": "Ongelezen e-mail controleren (voor de widget E-mail en de e-mailregels)",
+      "s.mail.hint": "De agent meldt zich via TLS aan bij elk IMAP-account, alleen zolang een E-mail-widget of een actieve regel het gebruikt, en vraagt hoeveel berichten er in elke map ongelezen zijn. Afzender en onderwerp worden alleen gelezen voor een E-mail-widget dat berichten toont en voor een regel \"er nieuwe e-mail binnenkomt\"; de tekst van een bericht nooit, en niets wordt als gelezen gemarkeerd tenzij je in de widget op de knop ervan tikt. Maak voor Gmail en de meeste providers een app-wachtwoord. De server, de gebruikersnaam en het wachtwoord blijven op deze computer en komen nooit op de telefoon of in het logboek; het wachtwoord is alleen-schrijven. Zie docs/MAIL.md.",
       "s.mail.every": "Tellen elke (seconden, minstens 60)",
       "s.mail.add": "＋ Account toevoegen",
       "s.mail.name": "Naam",
@@ -358,7 +350,6 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "catalog": {
       "Mail": "E-mail",
-      "Unread mail in your IMAP accounts: a count for each account and folder, read by the computer without opening or marking anything (counts only; set the accounts up in Settings › General › Mail, see docs/MAIL.md).": "Ongelezen e-mail in je IMAP-accounts: een telling per account en map, door de computer gelezen zonder iets te openen of te markeren (alleen tellingen; stel de accounts in onder Instellingen › Algemeen › E-mail, zie docs/MAIL.md).",
       "Accounts to show, by name, separated by commas (empty = all)": "Te tonen accounts, op naam, gescheiden door komma's (leeg = alle)",
       "Show each folder's count": "De telling van elke map tonen",
       "there is unread mail": "er is ongelezen e-mail",
@@ -368,8 +359,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "pl": {
     "strings": {
       "s.mail.title": "Poczta",
-      "s.mail.enable": "Licz nieprzeczytaną pocztę (dla widżetu Poczta i reguły „jest nieprzeczytana poczta”)",
-      "s.mail.hint": "Tylko liczby: agent loguje się do każdego konta IMAP przez TLS i pyta serwer, ile wiadomości w każdym folderze jest nieprzeczytanych, tylko gdy konta używa widżet Poczta lub włączona reguła. Nigdy nie otwiera folderu, nie czyta wiadomości i niczego nie oznacza jako przeczytane. Dla Gmaila i większości dostawców utwórz hasło aplikacji. Serwer, nazwa użytkownika i hasło zostają na tym komputerze i nigdy nie trafiają do telefonu ani do dziennika; hasło jest tylko do zapisu. Zob. docs/MAIL.md.",
+      "s.mail.enable": "Sprawdzaj nieprzeczytaną pocztę (dla widżetu Poczta i reguł poczty)",
+      "s.mail.hint": "Agent loguje się do każdego konta IMAP przez TLS, tylko gdy używa go widżet Poczta lub włączona reguła, i pyta, ile wiadomości w każdym folderze jest nieprzeczytanych. Nadawca i temat są odczytywane tylko dla widżetu Poczta, który pokazuje listę wiadomości, i dla reguły „przychodzi nowa poczta”; treść wiadomości nigdy, a nic nie jest oznaczane jako przeczytane, dopóki nie dotkniesz przycisku wiadomości w widżecie. Dla Gmaila i większości dostawców utwórz hasło aplikacji. Serwer, nazwa użytkownika i hasło zostają na tym komputerze i nigdy nie trafiają do telefonu ani do dziennika; hasło jest tylko do zapisu. Zob. docs/MAIL.md.",
       "s.mail.every": "Licz co (sekundy, co najmniej 60)",
       "s.mail.add": "＋ Dodaj konto",
       "s.mail.name": "Nazwa",
@@ -395,7 +386,6 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "catalog": {
       "Mail": "Poczta",
-      "Unread mail in your IMAP accounts: a count for each account and folder, read by the computer without opening or marking anything (counts only; set the accounts up in Settings › General › Mail, see docs/MAIL.md).": "Nieprzeczytana poczta na twoich kontach IMAP: liczba dla każdego konta i folderu, odczytywana przez komputer bez otwierania ani oznaczania czegokolwiek (tylko liczby; konta ustaw w Ustawienia › Ogólne › Poczta, zob. docs/MAIL.md).",
       "Accounts to show, by name, separated by commas (empty = all)": "Konta do pokazania, po nazwie, oddzielone przecinkami (puste = wszystkie)",
       "Show each folder's count": "Pokazuj liczbę dla każdego folderu",
       "there is unread mail": "jest nieprzeczytana poczta",
@@ -405,8 +395,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "ru": {
     "strings": {
       "s.mail.title": "Почта",
-      "s.mail.enable": "Считать непрочитанную почту (для виджета «Почта» и правила «есть непрочитанная почта»)",
-      "s.mail.hint": "Только счётчики: агент входит в каждую учётную запись IMAP по TLS и спрашивает у сервера, сколько непрочитанных писем в каждой папке, только пока учётную запись использует виджет «Почта» или включённое правило. Он никогда не открывает папку, не читает письма и ничего не помечает прочитанным. Для Gmail и большинства провайдеров создайте пароль приложения. Сервер, имя пользователя и пароль остаются на этом компьютере и никогда не попадают на телефон или в журнал; пароль только для записи. См. docs/MAIL.md.",
+      "s.mail.enable": "Проверять непрочитанную почту (для виджета «Почта» и правил почты)",
+      "s.mail.hint": "Агент входит в каждую учётную запись IMAP по TLS, только пока её использует виджет «Почта» или включённое правило, и спрашивает, сколько непрочитанных писем в каждой папке. Отправитель и тема читаются только для виджета «Почта», который показывает список писем, и для правила «приходит новая почта»; текст письма не читается никогда, и ничего не отмечается прочитанным, пока вы не нажмёте кнопку письма в виджете. Для Gmail и большинства провайдеров создайте пароль приложения. Сервер, имя пользователя и пароль остаются на этом компьютере и никогда не попадают на телефон или в журнал; пароль только для записи. См. docs/MAIL.md.",
       "s.mail.every": "Считать каждые (секунд, не меньше 60)",
       "s.mail.add": "＋ Добавить учётную запись",
       "s.mail.name": "Название",
@@ -432,7 +422,6 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "catalog": {
       "Mail": "Почта",
-      "Unread mail in your IMAP accounts: a count for each account and folder, read by the computer without opening or marking anything (counts only; set the accounts up in Settings › General › Mail, see docs/MAIL.md).": "Непрочитанная почта в ваших учётных записях IMAP: счётчик для каждой записи и папки, который компьютер получает, ничего не открывая и не помечая (только счётчики; настройте записи в Настройки › Общие › Почта, см. docs/MAIL.md).",
       "Accounts to show, by name, separated by commas (empty = all)": "Какие учётные записи показывать, по названию, через запятую (пусто = все)",
       "Show each folder's count": "Показывать счётчик каждой папки",
       "there is unread mail": "есть непрочитанная почта",
@@ -442,8 +431,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "el": {
     "strings": {
       "s.mail.title": "Αλληλογραφία",
-      "s.mail.enable": "Μέτρηση μη αναγνωσμένων μηνυμάτων (για το widget Αλληλογραφία και τον κανόνα «υπάρχει μη αναγνωσμένη αλληλογραφία»)",
-      "s.mail.hint": "Μόνο μετρήσεις: ο πράκτορας συνδέεται σε κάθε λογαριασμό IMAP μέσω TLS και ρωτά τον διακομιστή πόσα μηνύματα είναι μη αναγνωσμένα σε κάθε φάκελο, μόνο όσο ένα widget Αλληλογραφία ή ένας ενεργός κανόνας χρησιμοποιεί τον λογαριασμό. Δεν ανοίγει ποτέ φάκελο, δεν διαβάζει μηνύματα και δεν σημειώνει τίποτα ως αναγνωσμένο. Για το Gmail και τους περισσότερους παρόχους, δημιουργήστε κωδικό εφαρμογής. Ο διακομιστής, το όνομα χρήστη και ο κωδικός μένουν σε αυτόν τον υπολογιστή και δεν φτάνουν ποτέ στο τηλέφωνο ή στο αρχείο καταγραφής· ο κωδικός είναι μόνο εγγραφής. Δείτε docs/MAIL.md.",
+      "s.mail.enable": "Έλεγχος μη αναγνωσμένης αλληλογραφίας (για το widget Αλληλογραφία και τους κανόνες αλληλογραφίας)",
+      "s.mail.hint": "Ο πράκτορας συνδέεται σε κάθε λογαριασμό IMAP μέσω TLS, μόνο όσο τον χρησιμοποιεί ένα widget Αλληλογραφία ή ένας ενεργός κανόνας, και ρωτά πόσα μηνύματα είναι μη αναγνωσμένα σε κάθε φάκελο. Ο αποστολέας και το θέμα διαβάζονται μόνο για ένα widget Αλληλογραφία που εμφανίζει λίστα μηνυμάτων και για έναν κανόνα «έρχεται νέα αλληλογραφία»· το κείμενο ενός μηνύματος ποτέ, και τίποτα δεν σημειώνεται ως αναγνωσμένο αν δεν πατήσετε το κουμπί του στο widget. Για το Gmail και τους περισσότερους παρόχους, δημιουργήστε κωδικό εφαρμογής. Ο διακομιστής, το όνομα χρήστη και ο κωδικός μένουν σε αυτόν τον υπολογιστή και δεν φτάνουν ποτέ στο τηλέφωνο ή στο αρχείο καταγραφής· ο κωδικός είναι μόνο εγγραφής. Δείτε docs/MAIL.md.",
       "s.mail.every": "Μέτρηση κάθε (δευτερόλεπτα, τουλάχιστον 60)",
       "s.mail.add": "＋ Προσθήκη λογαριασμού",
       "s.mail.name": "Όνομα",
@@ -469,7 +458,6 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "catalog": {
       "Mail": "Αλληλογραφία",
-      "Unread mail in your IMAP accounts: a count for each account and folder, read by the computer without opening or marking anything (counts only; set the accounts up in Settings › General › Mail, see docs/MAIL.md).": "Μη αναγνωσμένη αλληλογραφία στους λογαριασμούς IMAP σας: ένας αριθμός για κάθε λογαριασμό και φάκελο, που τον διαβάζει ο υπολογιστής χωρίς να ανοίξει ή να σημειώσει τίποτα (μόνο μετρήσεις· ρυθμίστε τους λογαριασμούς στις Ρυθμίσεις › Γενικά › Αλληλογραφία, δείτε docs/MAIL.md).",
       "Accounts to show, by name, separated by commas (empty = all)": "Λογαριασμοί προς εμφάνιση, κατά όνομα, χωρισμένοι με κόμμα (κενό = όλοι)",
       "Show each folder's count": "Εμφάνιση του αριθμού κάθε φακέλου",
       "there is unread mail": "υπάρχει μη αναγνωσμένη αλληλογραφία",
@@ -479,8 +467,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "vi": {
     "strings": {
       "s.mail.title": "Thư",
-      "s.mail.enable": "Đếm thư chưa đọc (cho tiện ích Thư và quy tắc \"có thư chưa đọc\")",
-      "s.mail.hint": "Chỉ đếm: tác nhân đăng nhập vào từng tài khoản IMAP qua TLS và hỏi máy chủ có bao nhiêu thư chưa đọc trong mỗi thư mục, chỉ khi tiện ích Thư hoặc một quy tắc đang bật dùng tài khoản đó. Nó không bao giờ mở thư mục, đọc thư hay đánh dấu gì là đã đọc. Với Gmail và hầu hết nhà cung cấp, hãy tạo mật khẩu ứng dụng. Máy chủ, tên người dùng và mật khẩu ở lại máy tính này và không bao giờ tới điện thoại hay nhật ký; mật khẩu chỉ ghi. Xem docs/MAIL.md.",
+      "s.mail.enable": "Kiểm tra thư chưa đọc (cho tiện ích Thư và các quy tắc thư)",
+      "s.mail.hint": "Tác nhân đăng nhập vào từng tài khoản IMAP qua TLS, chỉ khi tiện ích Thư hoặc một quy tắc đang bật dùng tài khoản đó, và hỏi có bao nhiêu thư chưa đọc trong mỗi thư mục. Người gửi và chủ đề chỉ được đọc cho tiện ích Thư có liệt kê thư và cho quy tắc \"có thư mới đến\"; nội dung thư thì không bao giờ, và không có gì được đánh dấu đã đọc trừ khi bạn chạm vào nút của thư trong tiện ích. Với Gmail và hầu hết nhà cung cấp, hãy tạo mật khẩu ứng dụng. Máy chủ, tên người dùng và mật khẩu ở lại máy tính này và không bao giờ tới điện thoại hay nhật ký; mật khẩu chỉ ghi. Xem docs/MAIL.md.",
       "s.mail.every": "Đếm mỗi (giây, ít nhất 60)",
       "s.mail.add": "＋ Thêm tài khoản",
       "s.mail.name": "Tên",
@@ -506,7 +494,6 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "catalog": {
       "Mail": "Thư",
-      "Unread mail in your IMAP accounts: a count for each account and folder, read by the computer without opening or marking anything (counts only; set the accounts up in Settings › General › Mail, see docs/MAIL.md).": "Thư chưa đọc trong các tài khoản IMAP của bạn: số đếm cho từng tài khoản và thư mục, do máy tính đọc mà không mở hay đánh dấu gì (chỉ đếm; thiết lập tài khoản trong Cài đặt › Chung › Thư, xem docs/MAIL.md).",
       "Accounts to show, by name, separated by commas (empty = all)": "Các tài khoản cần hiển thị, theo tên, cách nhau bằng dấu phẩy (để trống = tất cả)",
       "Show each folder's count": "Hiển thị số đếm của từng thư mục",
       "there is unread mail": "có thư chưa đọc",
@@ -516,8 +503,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "zh": {
     "strings": {
       "s.mail.title": "邮件",
-      "s.mail.enable": "统计未读邮件（用于邮件小组件和“有未读邮件”规则）",
-      "s.mail.hint": "仅计数：代理通过 TLS 登录每个 IMAP 账户，询问服务器每个文件夹中有多少未读邮件，且仅在邮件小组件或已启用的规则使用该账户时进行。它从不打开文件夹、读取邮件或将任何内容标记为已读。Gmail 和大多数服务商需要创建应用专用密码。服务器、用户名和密码保留在这台电脑上，绝不会发送到手机或写入日志；密码只能写入。见 docs/MAIL.md。",
+      "s.mail.enable": "检查未读邮件（用于邮件小组件和邮件规则）",
+      "s.mail.hint": "代理仅在邮件小组件或已启用的规则使用某个 IMAP 账户时，才通过 TLS 登录该账户，并询问每个文件夹中有多少未读邮件。只有列出邮件的邮件小组件和“收到新邮件”规则才会读取发件人和主题；邮件正文绝不会被读取，除非你在小组件中点按相应按钮，否则不会将任何内容标记为已读。Gmail 和大多数服务商需要创建应用专用密码。服务器、用户名和密码保留在这台电脑上，绝不会发送到手机或写入日志；密码只能写入。见 docs/MAIL.md。",
       "s.mail.every": "统计间隔（秒，至少 60）",
       "s.mail.add": "＋ 添加账户",
       "s.mail.name": "名称",
@@ -543,7 +530,6 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "catalog": {
       "Mail": "邮件",
-      "Unread mail in your IMAP accounts: a count for each account and folder, read by the computer without opening or marking anything (counts only; set the accounts up in Settings › General › Mail, see docs/MAIL.md).": "你的 IMAP 账户中的未读邮件：每个账户和文件夹的数量，由电脑读取，不打开也不标记任何内容（仅计数；在 设置 › 通用 › 邮件 中设置账户，见 docs/MAIL.md）。",
       "Accounts to show, by name, separated by commas (empty = all)": "要显示的账户，按名称，用逗号分隔（留空 = 全部）",
       "Show each folder's count": "显示每个文件夹的数量",
       "there is unread mail": "有未读邮件",
@@ -553,8 +539,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "ja": {
     "strings": {
       "s.mail.title": "メール",
-      "s.mail.enable": "未読メールを数える（メールウィジェットと「未読メールがある」ルール用）",
-      "s.mail.hint": "件数のみ：エージェントは各 IMAP アカウントに TLS でサインインし、各フォルダーの未読メッセージ数をサーバーに尋ねます。メールウィジェットまたは有効なルールがそのアカウントを使っている間だけです。フォルダーを開いたり、メッセージを読んだり、既読にしたりすることはありません。Gmail やほとんどのプロバイダーでは、アプリパスワードを作成してください。サーバー、ユーザー名、パスワードはこのコンピューターに残り、電話やログに送られることはありません。パスワードは書き込み専用です。docs/MAIL.md を参照。",
+      "s.mail.enable": "未読メールを確認する（メールウィジェットとメールのルール用）",
+      "s.mail.hint": "エージェントは各 IMAP アカウントに TLS でサインインし、各フォルダーの未読メッセージ数を尋ねます。メールウィジェットまたは有効なルールがそのアカウントを使っている間だけです。差出人と件名を読み取るのは、メッセージを一覧表示するメールウィジェットと「新しいメールが届く」ルールのためだけです。本文を読み取ることはなく、ウィジェットでそのボタンをタップしない限り何も既読になりません。Gmail やほとんどのプロバイダーでは、アプリパスワードを作成してください。サーバー、ユーザー名、パスワードはこのコンピューターに残り、電話やログに送られることはありません。パスワードは書き込み専用です。docs/MAIL.md を参照。",
       "s.mail.every": "数える間隔（秒、60 以上）",
       "s.mail.add": "＋ アカウントを追加",
       "s.mail.name": "名前",
@@ -580,7 +566,6 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "catalog": {
       "Mail": "メール",
-      "Unread mail in your IMAP accounts: a count for each account and folder, read by the computer without opening or marking anything (counts only; set the accounts up in Settings › General › Mail, see docs/MAIL.md).": "IMAP アカウントの未読メール：アカウントとフォルダーごとの件数を、コンピューターが何も開かず既読にもせずに読み取ります（件数のみ。設定 › 一般 › メール でアカウントを設定。docs/MAIL.md を参照）。",
       "Accounts to show, by name, separated by commas (empty = all)": "表示するアカウント（名前をカンマ区切り、空 = すべて）",
       "Show each folder's count": "フォルダーごとの件数を表示",
       "there is unread mail": "未読メールがある",
@@ -590,8 +575,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "ko": {
     "strings": {
       "s.mail.title": "메일",
-      "s.mail.enable": "읽지 않은 메일 세기 (메일 위젯과 \"읽지 않은 메일이 있음\" 규칙용)",
-      "s.mail.hint": "개수만: 에이전트는 메일 위젯이나 켜진 규칙이 계정을 사용하는 동안에만 각 IMAP 계정에 TLS로 로그인해 폴더마다 읽지 않은 메시지가 몇 개인지 서버에 묻습니다. 폴더를 열거나 메시지를 읽거나 읽음으로 표시하는 일은 없습니다. Gmail과 대부분의 제공업체는 앱 비밀번호를 만들어야 합니다. 서버, 사용자 이름, 비밀번호는 이 컴퓨터에만 남고 휴대폰이나 로그로 절대 가지 않으며, 비밀번호는 쓰기 전용입니다. docs/MAIL.md 참고.",
+      "s.mail.enable": "읽지 않은 메일 확인 (메일 위젯과 메일 규칙용)",
+      "s.mail.hint": "에이전트는 메일 위젯이나 켜진 규칙이 계정을 사용하는 동안에만 각 IMAP 계정에 TLS로 로그인해 폴더마다 읽지 않은 메시지가 몇 개인지 묻습니다. 보낸 사람과 제목은 메시지 목록을 보여 주는 메일 위젯과 \"새 메일이 도착함\" 규칙을 위해서만 읽으며, 메시지 본문은 절대 읽지 않고, 위젯에서 해당 버튼을 탭하지 않는 한 아무것도 읽음으로 표시하지 않습니다. Gmail과 대부분의 제공업체는 앱 비밀번호를 만들어야 합니다. 서버, 사용자 이름, 비밀번호는 이 컴퓨터에만 남고 휴대폰이나 로그로 절대 가지 않으며, 비밀번호는 쓰기 전용입니다. docs/MAIL.md 참고.",
       "s.mail.every": "세는 간격 (초, 최소 60)",
       "s.mail.add": "＋ 계정 추가",
       "s.mail.name": "이름",
@@ -617,7 +602,6 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "catalog": {
       "Mail": "메일",
-      "Unread mail in your IMAP accounts: a count for each account and folder, read by the computer without opening or marking anything (counts only; set the accounts up in Settings › General › Mail, see docs/MAIL.md).": "IMAP 계정의 읽지 않은 메일: 계정과 폴더별 개수를 컴퓨터가 아무것도 열거나 표시하지 않고 읽어 옵니다 (개수만, 설정 › 일반 › 메일에서 계정 설정, docs/MAIL.md 참고).",
       "Accounts to show, by name, separated by commas (empty = all)": "표시할 계정, 이름으로, 쉼표로 구분 (비우면 전체)",
       "Show each folder's count": "폴더별 개수 표시",
       "there is unread mail": "읽지 않은 메일이 있음",
@@ -627,8 +611,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "id": {
     "strings": {
       "s.mail.title": "Surel",
-      "s.mail.enable": "Hitung surel belum dibaca (untuk widget Surel dan aturan \"ada surel belum dibaca\")",
-      "s.mail.hint": "Hanya jumlah: agen masuk ke setiap akun IMAP lewat TLS dan menanyakan ke server berapa pesan yang belum dibaca di setiap folder, hanya selama widget Surel atau aturan aktif memakai akun itu. Agen tidak pernah membuka folder, membaca pesan, atau menandai apa pun sebagai dibaca. Untuk Gmail dan sebagian besar penyedia, buat sandi aplikasi. Server, nama pengguna, dan sandi tetap di komputer ini dan tidak pernah sampai ke ponsel atau log; sandi hanya-tulis. Lihat docs/MAIL.md.",
+      "s.mail.enable": "Periksa surel belum dibaca (untuk widget Surel dan aturan surel)",
+      "s.mail.hint": "Agen masuk ke setiap akun IMAP lewat TLS, hanya selama widget Surel atau aturan aktif memakainya, dan menanyakan berapa pesan yang belum dibaca di setiap folder. Pengirim dan subjek hanya dibaca untuk widget Surel yang menampilkan daftar pesan dan untuk aturan \"surel baru masuk\"; isi pesan tidak pernah dibaca, dan tidak ada yang ditandai sudah dibaca kecuali Anda mengetuk tombolnya di widget. Untuk Gmail dan sebagian besar penyedia, buat sandi aplikasi. Server, nama pengguna, dan sandi tetap di komputer ini dan tidak pernah sampai ke ponsel atau log; sandi hanya-tulis. Lihat docs/MAIL.md.",
       "s.mail.every": "Hitung setiap (detik, minimal 60)",
       "s.mail.add": "＋ Tambah akun",
       "s.mail.name": "Nama",
@@ -654,7 +638,6 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "catalog": {
       "Mail": "Surel",
-      "Unread mail in your IMAP accounts: a count for each account and folder, read by the computer without opening or marking anything (counts only; set the accounts up in Settings › General › Mail, see docs/MAIL.md).": "Surel belum dibaca di akun IMAP Anda: jumlah per akun dan folder, dibaca oleh komputer tanpa membuka atau menandai apa pun (hanya jumlah; atur akun di Pengaturan › Umum › Surel, lihat docs/MAIL.md).",
       "Accounts to show, by name, separated by commas (empty = all)": "Akun yang ditampilkan, menurut nama, dipisahkan koma (kosong = semua)",
       "Show each folder's count": "Tampilkan jumlah setiap folder",
       "there is unread mail": "ada surel belum dibaca",
@@ -664,8 +647,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "th": {
     "strings": {
       "s.mail.title": "อีเมล",
-      "s.mail.enable": "นับอีเมลที่ยังไม่ได้อ่าน (สำหรับวิดเจ็ตอีเมลและกฎ \"มีอีเมลที่ยังไม่ได้อ่าน\")",
-      "s.mail.hint": "นับอย่างเดียว: เอเจนต์ลงชื่อเข้าใช้แต่ละบัญชี IMAP ผ่าน TLS และถามเซิร์ฟเวอร์ว่าแต่ละโฟลเดอร์มีข้อความที่ยังไม่ได้อ่านกี่ฉบับ เฉพาะตอนที่วิดเจ็ตอีเมลหรือกฎที่เปิดอยู่ใช้บัญชีนั้น ไม่เคยเปิดโฟลเดอร์ อ่านข้อความ หรือทำเครื่องหมายว่าอ่านแล้ว สำหรับ Gmail และผู้ให้บริการส่วนใหญ่ ให้สร้างรหัสผ่านสำหรับแอป เซิร์ฟเวอร์ ชื่อผู้ใช้ และรหัสผ่านจะอยู่ในคอมพิวเตอร์เครื่องนี้และไม่ไปถึงโทรศัพท์หรือบันทึก รหัสผ่านเป็นแบบเขียนอย่างเดียว ดู docs/MAIL.md",
+      "s.mail.enable": "ตรวจอีเมลที่ยังไม่ได้อ่าน (สำหรับวิดเจ็ตอีเมลและกฎของอีเมล)",
+      "s.mail.hint": "เอเจนต์ลงชื่อเข้าใช้แต่ละบัญชี IMAP ผ่าน TLS เฉพาะตอนที่วิดเจ็ตอีเมลหรือกฎที่เปิดอยู่ใช้บัญชีนั้น และถามว่าแต่ละโฟลเดอร์มีข้อความที่ยังไม่ได้อ่านกี่ฉบับ ผู้ส่งและหัวเรื่องจะถูกอ่านเฉพาะสำหรับวิดเจ็ตอีเมลที่แสดงรายการข้อความและกฎ \"มีอีเมลใหม่เข้ามา\" เนื้อหาข้อความไม่ถูกอ่านเลย และไม่มีอะไรถูกทำเครื่องหมายว่าอ่านแล้วเว้นแต่คุณแตะปุ่มของข้อความนั้นในวิดเจ็ต สำหรับ Gmail และผู้ให้บริการส่วนใหญ่ ให้สร้างรหัสผ่านสำหรับแอป เซิร์ฟเวอร์ ชื่อผู้ใช้ และรหัสผ่านจะอยู่ในคอมพิวเตอร์เครื่องนี้และไม่ไปถึงโทรศัพท์หรือบันทึก รหัสผ่านเป็นแบบเขียนอย่างเดียว ดู docs/MAIL.md",
       "s.mail.every": "นับทุก (วินาที อย่างน้อย 60)",
       "s.mail.add": "＋ เพิ่มบัญชี",
       "s.mail.name": "ชื่อ",
@@ -691,7 +674,6 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "catalog": {
       "Mail": "อีเมล",
-      "Unread mail in your IMAP accounts: a count for each account and folder, read by the computer without opening or marking anything (counts only; set the accounts up in Settings › General › Mail, see docs/MAIL.md).": "อีเมลที่ยังไม่ได้อ่านในบัญชี IMAP ของคุณ: จำนวนของแต่ละบัญชีและโฟลเดอร์ ที่คอมพิวเตอร์อ่านโดยไม่เปิดหรือทำเครื่องหมายสิ่งใด (นับอย่างเดียว ตั้งค่าบัญชีใน การตั้งค่า › ทั่วไป › อีเมล ดู docs/MAIL.md)",
       "Accounts to show, by name, separated by commas (empty = all)": "บัญชีที่จะแสดง ตามชื่อ คั่นด้วยจุลภาค (ว่าง = ทั้งหมด)",
       "Show each folder's count": "แสดงจำนวนของแต่ละโฟลเดอร์",
       "there is unread mail": "มีอีเมลที่ยังไม่ได้อ่าน",
@@ -701,8 +683,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "uk": {
     "strings": {
       "s.mail.title": "Пошта",
-      "s.mail.enable": "Рахувати непрочитану пошту (для віджета «Пошта» і правила «є непрочитана пошта»)",
-      "s.mail.hint": "Лише лічильники: агент входить у кожен обліковий запис IMAP через TLS і питає сервер, скільки непрочитаних листів у кожній теці, лише поки обліковий запис використовує віджет «Пошта» або увімкнене правило. Він ніколи не відкриває теку, не читає листів і нічого не позначає прочитаним. Для Gmail і більшості провайдерів створіть пароль застосунку. Сервер, ім'я користувача й пароль лишаються на цьому комп'ютері й ніколи не потрапляють на телефон чи в журнал; пароль лише для запису. Див. docs/MAIL.md.",
+      "s.mail.enable": "Перевіряти непрочитану пошту (для віджета «Пошта» і правил пошти)",
+      "s.mail.hint": "Агент входить у кожен обліковий запис IMAP через TLS, лише поки його використовує віджет «Пошта» або увімкнене правило, і питає, скільки непрочитаних листів у кожній теці. Відправник і тема читаються лише для віджета «Пошта», який показує список листів, і для правила «надходить нова пошта»; текст листа не читається ніколи, і нічого не позначається прочитаним, доки ви не торкнетеся кнопки листа у віджеті. Для Gmail і більшості провайдерів створіть пароль застосунку. Сервер, ім'я користувача й пароль лишаються на цьому комп'ютері й ніколи не потрапляють на телефон чи в журнал; пароль лише для запису. Див. docs/MAIL.md.",
       "s.mail.every": "Рахувати кожні (секунд, щонайменше 60)",
       "s.mail.add": "＋ Додати обліковий запис",
       "s.mail.name": "Назва",
@@ -728,7 +710,6 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "catalog": {
       "Mail": "Пошта",
-      "Unread mail in your IMAP accounts: a count for each account and folder, read by the computer without opening or marking anything (counts only; set the accounts up in Settings › General › Mail, see docs/MAIL.md).": "Непрочитана пошта у ваших облікових записах IMAP: лічильник для кожного запису й теки, який комп'ютер отримує, нічого не відкриваючи й не позначаючи (лише лічильники; налаштуйте записи в Налаштування › Загальні › Пошта, див. docs/MAIL.md).",
       "Accounts to show, by name, separated by commas (empty = all)": "Які облікові записи показувати, за назвою, через кому (порожньо = усі)",
       "Show each folder's count": "Показувати лічильник кожної теки",
       "there is unread mail": "є непрочитана пошта",
@@ -738,8 +719,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "hi": {
     "strings": {
       "s.mail.title": "मेल",
-      "s.mail.enable": "बिना पढ़े मेल गिनें (मेल विजेट और \"बिना पढ़ा मेल है\" नियम के लिए)",
-      "s.mail.hint": "केवल गिनती: एजेंट हर IMAP खाते में TLS से साइन इन करता है और सर्वर से पूछता है कि हर फ़ोल्डर में कितने संदेश बिना पढ़े हैं, केवल तब जब कोई मेल विजेट या चालू नियम उस खाते का उपयोग करे। यह कभी कोई फ़ोल्डर नहीं खोलता, कोई संदेश नहीं पढ़ता और कुछ भी पढ़ा हुआ चिह्नित नहीं करता। Gmail और अधिकांश प्रदाताओं के लिए ऐप पासवर्ड बनाएँ। सर्वर, उपयोगकर्ता नाम और पासवर्ड इसी कंप्यूटर पर रहते हैं और फ़ोन या लॉग तक कभी नहीं पहुँचते; पासवर्ड केवल लिखा जा सकता है। देखें docs/MAIL.md.",
+      "s.mail.enable": "बिना पढ़े मेल जाँचें (मेल विजेट और मेल नियमों के लिए)",
+      "s.mail.hint": "एजेंट हर IMAP खाते में TLS से साइन इन करता है, केवल तब जब कोई मेल विजेट या चालू नियम उसका उपयोग करे, और पूछता है कि हर फ़ोल्डर में कितने संदेश बिना पढ़े हैं। भेजने वाला और विषय केवल उस मेल विजेट के लिए पढ़े जाते हैं जो संदेशों की सूची दिखाता है, और \"नया मेल आता है\" नियम के लिए; संदेश का टेक्स्ट कभी नहीं पढ़ा जाता, और कुछ भी पढ़ा हुआ चिह्नित नहीं होता जब तक आप विजेट में उसका बटन न टैप करें। Gmail और अधिकांश प्रदाताओं के लिए ऐप पासवर्ड बनाएँ। सर्वर, उपयोगकर्ता नाम और पासवर्ड इसी कंप्यूटर पर रहते हैं और फ़ोन या लॉग तक कभी नहीं पहुँचते; पासवर्ड केवल लिखा जा सकता है। देखें docs/MAIL.md.",
       "s.mail.every": "हर इतने में गिनें (सेकंड, कम से कम 60)",
       "s.mail.add": "＋ खाता जोड़ें",
       "s.mail.name": "नाम",
@@ -765,7 +746,6 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "catalog": {
       "Mail": "मेल",
-      "Unread mail in your IMAP accounts: a count for each account and folder, read by the computer without opening or marking anything (counts only; set the accounts up in Settings › General › Mail, see docs/MAIL.md).": "आपके IMAP खातों में बिना पढ़े मेल: हर खाते और फ़ोल्डर की गिनती, जिसे कंप्यूटर बिना कुछ खोले या चिह्नित किए पढ़ता है (केवल गिनती; खाते सेटिंग्स › सामान्य › मेल में सेट करें, देखें docs/MAIL.md)।",
       "Accounts to show, by name, separated by commas (empty = all)": "दिखाने वाले खाते, नाम से, अल्पविराम से अलग (खाली = सभी)",
       "Show each folder's count": "हर फ़ोल्डर की गिनती दिखाएँ",
       "there is unread mail": "बिना पढ़ा मेल है",
@@ -775,8 +755,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "cs": {
     "strings": {
       "s.mail.title": "Pošta",
-      "s.mail.enable": "Počítat nepřečtenou poštu (pro widget Pošta a pravidlo „je nepřečtená pošta“)",
-      "s.mail.hint": "Jen počty: agent se přes TLS přihlásí ke každému účtu IMAP a zeptá se serveru, kolik zpráv je v každé složce nepřečtených, jen dokud účet používá widget Pošta nebo zapnuté pravidlo. Nikdy neotevře složku, nečte zprávy ani nic neoznačí jako přečtené. Pro Gmail a většinu poskytovatelů vytvořte heslo aplikace. Server, uživatelské jméno a heslo zůstávají v tomto počítači a nikdy se nedostanou do telefonu ani do protokolu; heslo je jen pro zápis. Viz docs/MAIL.md.",
+      "s.mail.enable": "Kontrolovat nepřečtenou poštu (pro widget Pošta a pravidla pošty)",
+      "s.mail.hint": "Agent se přes TLS přihlásí ke každému účtu IMAP, jen dokud ho používá widget Pošta nebo zapnuté pravidlo, a zeptá se, kolik zpráv je v každé složce nepřečtených. Odesílatel a předmět se čtou jen pro widget Pošta, který vypisuje zprávy, a pro pravidlo „přijde nová pošta“; text zprávy nikdy a nic se neoznačí jako přečtené, dokud ve widgetu neklepnete na tlačítko zprávy. Pro Gmail a většinu poskytovatelů vytvořte heslo aplikace. Server, uživatelské jméno a heslo zůstávají v tomto počítači a nikdy se nedostanou do telefonu ani do protokolu; heslo je jen pro zápis. Viz docs/MAIL.md.",
       "s.mail.every": "Počítat každých (sekund, nejméně 60)",
       "s.mail.add": "＋ Přidat účet",
       "s.mail.name": "Název",
@@ -802,7 +782,6 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "catalog": {
       "Mail": "Pošta",
-      "Unread mail in your IMAP accounts: a count for each account and folder, read by the computer without opening or marking anything (counts only; set the accounts up in Settings › General › Mail, see docs/MAIL.md).": "Nepřečtená pošta ve vašich účtech IMAP: počet pro každý účet a složku, načtený počítačem bez otevírání či označování čehokoli (jen počty; účty nastavte v Nastavení › Obecné › Pošta, viz docs/MAIL.md).",
       "Accounts to show, by name, separated by commas (empty = all)": "Účty k zobrazení, podle názvu, oddělené čárkami (prázdné = všechny)",
       "Show each folder's count": "Zobrazit počet každé složky",
       "there is unread mail": "je nepřečtená pošta",
@@ -812,8 +791,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "ar": {
     "strings": {
       "s.mail.title": "البريد",
-      "s.mail.enable": "عدّ الرسائل غير المقروءة (لأداة البريد وقاعدة \"يوجد بريد غير مقروء\")",
-      "s.mail.hint": "أعداد فقط: يسجّل الوكيل الدخول إلى كل حساب IMAP عبر TLS ويسأل الخادم عن عدد الرسائل غير المقروءة في كل مجلد، فقط ما دامت أداة البريد أو قاعدة مفعّلة تستخدم الحساب. لا يفتح أي مجلد ولا يقرأ أي رسالة ولا يعلّم أي شيء كمقروء. في Gmail ومعظم المزوّدين، أنشئ كلمة مرور للتطبيق. يبقى الخادم واسم المستخدم وكلمة المرور على هذا الكمبيوتر ولا تصل أبدًا إلى الهاتف أو السجل؛ كلمة المرور للكتابة فقط. راجع docs/MAIL.md.",
+      "s.mail.enable": "التحقق من الرسائل غير المقروءة (لأداة البريد وقواعد البريد)",
+      "s.mail.hint": "يسجّل الوكيل الدخول إلى كل حساب IMAP عبر TLS، فقط ما دامت أداة البريد أو قاعدة مفعّلة تستخدمه، ويسأل عن عدد الرسائل غير المقروءة في كل مجلد. لا يُقرأ المرسِل والموضوع إلا لأداة بريد تعرض الرسائل ولقاعدة \"يصل بريد جديد\"؛ ولا يُقرأ نص الرسالة أبدًا، ولا يُعلَّم أي شيء كمقروء ما لم تلمس زره في الأداة. في Gmail ومعظم المزوّدين، أنشئ كلمة مرور للتطبيق. يبقى الخادم واسم المستخدم وكلمة المرور على هذا الكمبيوتر ولا تصل أبدًا إلى الهاتف أو السجل؛ كلمة المرور للكتابة فقط. راجع docs/MAIL.md.",
       "s.mail.every": "العدّ كل (ثانية، 60 على الأقل)",
       "s.mail.add": "＋ إضافة حساب",
       "s.mail.name": "الاسم",
@@ -839,7 +818,6 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "catalog": {
       "Mail": "البريد",
-      "Unread mail in your IMAP accounts: a count for each account and folder, read by the computer without opening or marking anything (counts only; set the accounts up in Settings › General › Mail, see docs/MAIL.md).": "البريد غير المقروء في حسابات IMAP الخاصة بك: عدد لكل حساب ومجلد، يقرؤه الكمبيوتر دون فتح أو تعليم أي شيء (أعداد فقط؛ اضبط الحسابات من الإعدادات › عام › البريد، راجع docs/MAIL.md).",
       "Accounts to show, by name, separated by commas (empty = all)": "الحسابات المعروضة، بالاسم، مفصولة بفواصل (فارغ = الكل)",
       "Show each folder's count": "عرض عدد كل مجلد",
       "there is unread mail": "يوجد بريد غير مقروء",
@@ -849,8 +827,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "fa": {
     "strings": {
       "s.mail.title": "ایمیل",
-      "s.mail.enable": "شمارش ایمیل‌های خوانده‌نشده (برای ویجت ایمیل و قاعده «ایمیل خوانده‌نشده هست»)",
-      "s.mail.hint": "فقط شمارش: ایجنت با TLS وارد هر حساب IMAP می‌شود و از سرور می‌پرسد در هر پوشه چند پیام خوانده‌نشده هست، فقط تا وقتی یک ویجت ایمیل یا قاعده‌ای فعال از آن حساب استفاده می‌کند. هرگز پوشه‌ای را باز نمی‌کند، پیامی را نمی‌خواند و چیزی را خوانده‌شده علامت نمی‌زند. برای Gmail و بیشتر سرویس‌دهنده‌ها یک گذرواژه برنامه بسازید. سرور، نام کاربری و گذرواژه روی همین رایانه می‌مانند و هرگز به گوشی یا گزارش‌ها نمی‌رسند؛ گذرواژه فقط‌نوشتنی است. docs/MAIL.md را ببینید.",
+      "s.mail.enable": "بررسی ایمیل‌های خوانده‌نشده (برای ویجت ایمیل و قاعده‌های ایمیل)",
+      "s.mail.hint": "ایجنت با TLS وارد هر حساب IMAP می‌شود، فقط تا وقتی یک ویجت ایمیل یا قاعده‌ای فعال از آن استفاده می‌کند، و می‌پرسد در هر پوشه چند پیام خوانده‌نشده هست. فرستنده و موضوع فقط برای ویجت ایمیلی که پیام‌ها را فهرست می‌کند و برای قاعدهٔ «ایمیل تازه‌ای می‌رسد» خوانده می‌شوند؛ متن پیام هرگز خوانده نمی‌شود و تا وقتی دکمهٔ پیام را در ویجت نزنید چیزی خوانده‌شده علامت نمی‌خورد. برای Gmail و بیشتر سرویس‌دهنده‌ها یک گذرواژه برنامه بسازید. سرور، نام کاربری و گذرواژه روی همین رایانه می‌مانند و هرگز به گوشی یا گزارش‌ها نمی‌رسند؛ گذرواژه فقط‌نوشتنی است. docs/MAIL.md را ببینید.",
       "s.mail.every": "شمارش هر (ثانیه، دست‌کم ۶۰)",
       "s.mail.add": "＋ افزودن حساب",
       "s.mail.name": "نام",
@@ -876,7 +854,6 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "catalog": {
       "Mail": "ایمیل",
-      "Unread mail in your IMAP accounts: a count for each account and folder, read by the computer without opening or marking anything (counts only; set the accounts up in Settings › General › Mail, see docs/MAIL.md).": "ایمیل‌های خوانده‌نشده در حساب‌های IMAP شما: یک شمارش برای هر حساب و پوشه، که رایانه بدون باز کردن یا علامت زدن چیزی می‌خواند (فقط شمارش؛ حساب‌ها را در تنظیمات › عمومی › ایمیل تنظیم کنید، docs/MAIL.md را ببینید).",
       "Accounts to show, by name, separated by commas (empty = all)": "حساب‌های قابل نمایش، با نام، جداشده با ویرگول (خالی = همه)",
       "Show each folder's count": "نمایش شمارش هر پوشه",
       "there is unread mail": "ایمیل خوانده‌نشده هست",
@@ -886,8 +863,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "zh-Hant": {
     "strings": {
       "s.mail.title": "郵件",
-      "s.mail.enable": "統計未讀郵件（用於郵件小工具和「有未讀郵件」規則）",
-      "s.mail.hint": "僅計數：代理程式透過 TLS 登入每個 IMAP 帳戶，詢問伺服器每個資料夾中有多少未讀郵件，且僅在郵件小工具或已啟用的規則使用該帳戶時進行。它從不開啟資料夾、讀取郵件或將任何內容標記為已讀。Gmail 和大多數服務商需要建立應用程式密碼。伺服器、使用者名稱和密碼保留在這台電腦上，絕不會傳送到手機或寫入記錄；密碼只能寫入。請參閱 docs/MAIL.md。",
+      "s.mail.enable": "檢查未讀郵件（用於郵件小工具和郵件規則）",
+      "s.mail.hint": "代理程式僅在郵件小工具或已啟用的規則使用某個 IMAP 帳戶時，才透過 TLS 登入該帳戶，並詢問每個資料夾中有多少未讀郵件。只有列出郵件的郵件小工具和「收到新郵件」規則才會讀取寄件者和主旨；郵件內文絕不會被讀取，除非你在小工具中輕觸相應按鈕，否則不會將任何內容標記為已讀。Gmail 和大多數服務商需要建立應用程式密碼。伺服器、使用者名稱和密碼保留在這台電腦上，絕不會傳送到手機或寫入記錄；密碼只能寫入。請參閱 docs/MAIL.md。",
       "s.mail.every": "統計間隔（秒，至少 60）",
       "s.mail.add": "＋ 新增帳戶",
       "s.mail.name": "名稱",
@@ -913,7 +890,6 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "catalog": {
       "Mail": "郵件",
-      "Unread mail in your IMAP accounts: a count for each account and folder, read by the computer without opening or marking anything (counts only; set the accounts up in Settings › General › Mail, see docs/MAIL.md).": "你的 IMAP 帳戶中的未讀郵件：每個帳戶和資料夾的數量，由電腦讀取，不開啟也不標記任何內容（僅計數；在 設定 › 一般 › 郵件 中設定帳戶，請參閱 docs/MAIL.md）。",
       "Accounts to show, by name, separated by commas (empty = all)": "要顯示的帳戶，依名稱，以逗號分隔（留空 = 全部）",
       "Show each folder's count": "顯示每個資料夾的數量",
       "there is unread mail": "有未讀郵件",

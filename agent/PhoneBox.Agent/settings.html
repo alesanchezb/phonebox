@@ -1151,8 +1151,8 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
 
       <div class="card" data-status="mail.enabled" data-area="connections" id="mailCard">
         <h3 data-i18n="s.mail.title">Mail</h3>
-        <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="mail.enabled" aria-labelledby="mailEnabledLabel"><span></span></label> <span id="mailEnabledLabel" data-i18n="s.mail.enable">Count unread mail (for the Mail widget and the "there is unread mail" rule)</span></div>
-        <p class="hint" style="margin:0 0 12px" data-i18n="s.mail.hint">Counts only: the agent signs in to each IMAP account over TLS and asks the server how many messages are unread in each folder, only while a Mail widget or an enabled rule uses the account. It never opens a folder, reads a message or marks anything read. For Gmail and most providers, make an app password. The server, the user name and the password stay on this computer and never reach the phone or the log; the password is write-only. See docs/MAIL.md.</p>
+        <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="mail.enabled" aria-labelledby="mailEnabledLabel"><span></span></label> <span id="mailEnabledLabel" data-i18n="s.mail.enable">Check unread mail (for the Mail widget and the mail rules)</span></div>
+        <p class="hint" style="margin:0 0 12px" data-i18n="s.mail.hint">The agent signs in to each IMAP account over TLS, only while a Mail widget or an enabled rule uses it, and asks how many messages are unread in each folder. Senders and subjects are read only for a Mail widget that lists messages and for a "new mail arrives" rule; the text of a message never is, and nothing is marked as read unless you tap its button in the widget. For Gmail and most providers, make an app password. The server, the user name and the password stay on this computer and never reach the phone or the log; the password is write-only. See docs/MAIL.md.</p>
         <div class="field" style="max-width:220px"><label for="mailEvery" data-i18n="s.mail.every">Count every (seconds, at least 60)</label><input id="mailEvery" type="number" min="60" max="3600" data-bind="mail.everySec" data-type="int"></div>
         <div id="mailAccounts"></div>
         <button class="btn sm" id="mailAdd" data-i18n="s.mail.add">＋ Add an account</button>
@@ -2084,6 +2084,7 @@ codex</pre>
 <script src="../panel/locale-zz-extra-folder-quota.js"></script>
 <script src="../panel/locale-zz-desktop-calendars.js"></script>
 <script src="../panel/locale-zz-calendar-events.js"></script>
+<script src="../panel/locale-zz-mail-messages.js"></script>
 <script src="../panel/i18n.js"></script>
 <script src="../panel/translation-notes.js"></script>
 <script src="../panel/appearance.js"></script>
@@ -5792,6 +5793,7 @@ function renderMail() {
       password.placeholder = kept() ? '••••••••' : t('s.mail.password');
       if (removePassword) removePassword.hidden = !kept();
       retype.hidden = !(a.passwordSet && a.password !== '' && !kept() && !a.password);
+      primary.hidden = !a.primary && !/(^|\.)(gmail|googlemail)\.com$/i.test(String(a.host || '').trim());
     };
     const edited = () => { testRun++; state.textContent = ''; showKept(); };
     // drop: characters the field cannot hold (a name's "," and "|" separate names in a widget's and a rule's list)
@@ -5809,6 +5811,11 @@ function renderMail() {
       placeholder: saved ? '••••••••' : t('s.mail.password'), 'aria-label': t('s.mail.password'), style: { flex: '1 1 160px', minWidth: '0' },
       oninput: (e) => { if (e.target.value) a.password = e.target.value; else if (a.passwordSet && a.removing) a.password = ''; else delete a.password; edited(); changed(); } });
     const removePassword = saved ? h('button', { class: 'btn sm', onclick: () => { markRemoving(a); a.password = ''; renderMail(); changed(); } }, t('s.mail.removePassword')) : null;
+    // which mail counts: the last days' alone, and in Gmail the Primary tab's
+    const days = h('input', { type: 'number', min: 0, max: 365, value: a.days || '', placeholder: '0', class: 'mail-days', style: { width: '70px' },
+      oninput: (e) => { a.days = Math.max(0, Math.min(365, Math.round(Number(e.target.value)) || 0)); edited(); changed(); } });
+    const primary = h('label', { class: 'row mail-primary', style: { gap: '6px', alignItems: 'center' } },
+      h('input', { type: 'checkbox', checked: !!a.primary, onchange: (e) => { a.primary = e.target.checked; edited(); changed(); } }), h('span', {}, t('s.mail.primary')));
     const state = h('span', { class: 'hint mail-state', role: 'status' });
     const retype = h('span', { class: 'hint mail-retype', hidden: true }, t('s.mail.retype'));
     const runTest = async () => {
@@ -5826,7 +5833,9 @@ function renderMail() {
       h('div', { class: 'row', style: { gap: '6px', flexWrap: 'wrap' } }, text('name', t('s.mail.name'), '1 1 110px', 40, /[,|]/g), text('host', t('s.mail.host'), '1 1 160px', 253), port,
         h('button', { class: 'btn sm', title: t('s.ha.remove'), 'aria-label': t('s.ha.remove'), onclick: () => { rows.splice(i, 1); renderMail(); changed(); } }, '✕')),
       h('div', { class: 'row', style: { gap: '6px', flexWrap: 'wrap', marginTop: '6px' } }, text('username', t('s.mail.username'), '1 1 160px', 320), password, text('folders', t('s.mail.folders'), '1 1 160px', 400)),
-      h('div', { class: 'row', style: { gap: '8px', marginTop: '6px', flexWrap: 'wrap', alignItems: 'center' } }, startTls, h('button', { class: 'btn sm', onclick: runTest }, t('s.test')), removePassword, retype, state));
+      h('div', { class: 'row', style: { gap: '8px', marginTop: '6px', flexWrap: 'wrap', alignItems: 'center' } }, startTls,
+        h('label', { class: 'row', style: { gap: '6px', alignItems: 'center' } }, h('span', {}, t('s.mail.days')), days), primary),
+      h('div', { class: 'row', style: { gap: '8px', marginTop: '6px', flexWrap: 'wrap', alignItems: 'center' } }, h('button', { class: 'btn sm', onclick: runTest }, t('s.test')), removePassword, retype, state));
     showKept();
     return row;
   }));
@@ -6838,6 +6847,7 @@ const TRIGGERS = {
   'website-down': { label: 'a website is down', match: 'any site (or: home|blog)' },
   'trello-due': { label: 'a Trello card is due (today or overdue)', match: 'any board (or: work|home)' },
   'mail-unread': { label: 'there is unread mail', match: 'any account (or: work|home)' },
+  'mail-new': { labelKey: 's.r.sn.c.mail-new', matchKey: 's.r.mailMatch' },
   always: { label: 'always (use the days and hours below)' },
   'discord-joined': { labelKey: 's.r.sn.c.discord-joined', matchKey: 's.r.discordMatch' },
   'discord-left': { labelKey: 's.r.sn.c.discord-left', matchKey: 's.r.discordMatch' },
@@ -6860,6 +6870,7 @@ const RULE_PRESETS = [
   ['👀 Review requested → work page', () => ({ name: 'Review requested', when: 'review-requested', then: 'goto', page: pageId('work', 'devops'), whileActive: false, priority: 2, cooldownMin: 30, days: 'mon,tue,wed,thu,fri', during: '09:00-18:00' })],
   ['❌ CI failed → notification', () => ({ name: 'CI failed', when: 'ci-failed', then: 'notify', text: '{detail}', level: 'error', whileActive: false })],
   ['🌅 Workday mornings → daily page', () => ({ name: 'Morning', when: 'always', during: '08:30-09:30', days: 'mon,tue,wed,thu,fri', then: 'goto', page: pageId('daily', 'home'), whileActive: true, priority: 2 })],
+  ['📬 New mail → notification', () => ({ name: 'New mail', when: 'mail-new', then: 'notify', text: '{detail}', whileActive: false })],
   ['🔋 Mouse battery low', () => ({ name: 'Battery low', when: 'battery-low', value: 15, then: 'notify', text: '{detail} — time to charge', level: 'warn', whileActive: false, cooldownMin: 240 })],
   ['🌡️ Too warm (webhook value)', () => ({ name: 'Too warm', when: 'push', match: 'temperature', op: '>', arg: '28', then: 'notify', text: 'It is {detail} °C', level: 'warn', whileActive: false, cooldownMin: 60 })],
   ['➕ Empty rule', () => ({ name: '', when: 'session-waiting', then: 'goto', page: pageId('home'), whileActive: true })],
@@ -7066,6 +7077,7 @@ function ruleCard(r, i) {
       h('button', { class: 'btn sm danger', onclick: () => { cfg.rules.splice(i, 1); renderRules(); changed(); } }, t('s.r.del'))),
     ...whenLine,
     h('div', { class: 'line' }, h('b', {}, t('s.r.then')), sel(r.then, pulse ? instantActions : ACTIONS, (v) => { if (v === 'goto' && !cfg.pages.some((p) => p.id === r.page)) r.page = cfg.pages[0]?.id || null; set('then', v, true); }), ...act),
+    r.then === 'notify' && ruleUses(r, 'mail-new') ? h('span', { class: 'hint' }, t('s.r.mailHint')) : null,
     r.then === 'night' ? h('span', { class: 'hint' }, t('s.r.onlyWhileNight')) :
       r.then !== 'notify' && !ruleUses(r, 'session-ended') ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: r.whileActive !== false, onchange: (e) => set('whileActive', e.target.checked, pulse && r.then === 'push') }),
         r.then === 'goto' ? t('s.r.onlyWhileGoto') : r.then === 'shortcut' ? t('s.r.onlyWhileShortcut') : t('s.r.onlyWhileValue')) : null,

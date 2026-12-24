@@ -1228,14 +1228,20 @@ app.MapGet("/api/gitea", (GiteaMonitor gitea, ConfigStore cfg, HttpResponse res)
 // Opens a card on this computer by its id, with the link the agent read for it (only with the asking widget's own option on).
 app.MapPost("/api/trello/open", (string? id, string? page, string? widget, TrelloMonitor trello) =>
     trello.Open(id, page, widget) is { } error ? Results.BadRequest(new { error }) : Results.Ok(new { ok = true }));
-// Mail: each account's name and unread counts, for the Mail widget (never the server, the user name or the password). The
-// test, which signs in with the account typed in Settings (or its stored password), stays local.
-app.MapGet("/api/mail", (MailMonitor mail, ConfigStore cfg, HttpResponse res) =>
+// Mail: each account's name and unread counts, for the Mail widget (never the server, the user name or the password), and
+// the newest unread messages' senders and subjects only for the widget that asks with its option for them on. Opening one
+// in this computer's browser and marking one as read take the message's id, each only for a widget with that option on.
+// The test, which signs in with the account typed in Settings (or its stored password), stays local.
+app.MapGet("/api/mail", (string? widget, HttpRequest req, MailMonitor mail, ConfigStore cfg, HttpResponse res) =>
 {
     res.Headers.CacheControl = "no-store";
-    var m = cfg.Get().Mail; // one read: the switch and the accounts come from the same save
-    return Results.Json(new { enabled = m.Enabled, accounts = mail.Snapshot(m) });
+    var c = cfg.Get(); // one read: the switch and the accounts come from the same save
+    return Results.Json(new { enabled = c.Mail.Enabled, accounts = mail.Snapshot(c.Mail), messages = mail.Messages(c, req.Headers["X-PhoneBox-Device"].ToString(), widget) });
 });
+app.MapPost("/api/mail/open", (string? id, string? widget, HttpRequest req, MailMonitor mail) =>
+    mail.Open(id, req.Headers["X-PhoneBox-Device"].ToString(), widget) is { } error ? Results.BadRequest(new { error }) : Results.Ok(new { ok = true }));
+app.MapPost("/api/mail/read", async (string? id, string? widget, HttpRequest req, MailMonitor mail, CancellationToken ct) =>
+    await mail.MarkReadAsync(id, req.Headers["X-PhoneBox-Device"].ToString(), widget, ct) is { } error ? Results.BadRequest(new { error }) : Results.Ok(new { ok = true }));
 app.MapPost("/api/mail/test", async (MailAccount body, ConfigStore cfg, CancellationToken ct) =>
     Results.Json(await MailMonitor.TestAsync(MailConfig.ForTest(body, cfg.Get().Mail), ct)));
 app.MapPost("/api/websites/test", async (WebsiteSite body, CancellationToken ct) =>

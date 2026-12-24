@@ -12,8 +12,8 @@ using Xunit;
 
 public sealed class MailMonitorTests : IDisposable
 {
-    private const string User = "me@example.test";
-    private const string Password = "app-password-s3cret";
+    internal const string User = "me@example.test";
+    internal const string Password = "app-password-s3cret";
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "pb-mail-" + Guid.NewGuid().ToString("N"));
     private readonly FakeImap _imap = new();
     private readonly ListLogger<MailMonitor> _log = new();
@@ -322,7 +322,7 @@ public sealed class MailMonitorTests : IDisposable
     [Fact]
     public void ThePhoneMayReadTheCountsButNotTestAnAccount()
     {
-        Assert.True(Lan.AllowedOverLan(new PathString("/api/mail")));
+        foreach (var path in new[] { "/api/mail", "/api/mail/open", "/api/mail/read" }) Assert.True(Lan.AllowedOverLan(new PathString(path)));
         Assert.False(Lan.AllowedOverLan(new PathString("/api/mail/test")));
     }
 
@@ -333,10 +333,19 @@ public sealed class MailMonitorTests : IDisposable
 
     /// <summary>
     /// Just enough IMAP4rev1 for the monitor: a greeting, CAPABILITY, STARTTLS, LOGIN, LIST, STATUS … (UNSEEN) and LOGOUT,
-    /// over TLS with a certificate of its own. Every command is recorded; anything else is answered BAD.
+    /// and for the messages in <see cref="Mail"/> EXAMINE, SELECT, UID SEARCH, UID FETCH and UID STORE, over TLS with a
+    /// certificate of its own. Every command is recorded; anything else is answered BAD.
     /// </summary>
-    private sealed class FakeImap : IDisposable
+    internal sealed class FakeImap : IDisposable
     {
+        /// <summary>A message; one that is not Primary is in Gmail's Promotions tab.</summary>
+        public sealed record Item(uint Uid, string From, string Subject, DateTimeOffset At, string? MessageId = null, bool Primary = true) { public bool Seen; }
+        /// <summary>The messages of the folders that can be opened.</summary>
+        public readonly Dictionary<string, List<Item>> Mail = new(StringComparer.OrdinalIgnoreCase);
+        public uint Validity = 7;
+        /// <summary>Announce Gmail's extensions.</summary>
+        public bool Gmail;
+        private string LoggedIn => "IMAP4rev1" + (Gmail ? " X-GM-EXT-1" : "");
         private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
         private readonly X509Certificate2 _cert = MakeCert();
         private readonly bool _implicitTls, _startTls;
@@ -393,6 +402,8 @@ public sealed class MailMonitorTests : IDisposable
                 var (reader, writer) = Wrap(stream);
                 await writer.WriteAsync($"* OK [CAPABILITY {(_implicitTls ? secureCaps : caps)}] fake ready\r\n");
                 var secure = _implicitTls;
+                List<Item>? open = null;
+                var writable = false;
                 while (await reader.ReadLineAsync() is { } line)
                 {
                     lock (_commands) _commands.Add(line);
@@ -414,7 +425,7 @@ public sealed class MailMonitorTests : IDisposable
                             Interlocked.Increment(ref _logins);
                             var args = Regex.Matches(rest, "\"((?:[^\"\\\\]|\\\\.)*)\"|(\\S+)").Select(m => m.Groups[1].Success ? Regex.Unescape(m.Groups[1].Value) : m.Groups[2].Value).ToList();
                             await writer.WriteAsync(args.Count == 2 && args[0] == User && args[1] == Password
-                                ? $"{tag} OK [CAPABILITY IMAP4rev1] logged in\r\n" : $"{tag} NO [AUTHENTICATIONFAILED] invalid credentials\r\n");
+                                ? $"{tag} OK [CAPABILITY {LoggedIn}] logged in\r\n" : $"{tag} NO [AUTHENTICATIONFAILED] invalid credentials\r\n");
                             break;
                         case "AUTHENTICATE" when Sasl:
                         {
@@ -437,7 +448,7 @@ public sealed class MailMonitorTests : IDisposable
                                 }
                                 catch (FormatException) { }
                             }
-                            await writer.WriteAsync(ok ? $"{tag} OK [CAPABILITY IMAP4rev1] logged in\r\n" : $"{tag} NO [AUTHENTICATIONFAILED] invalid credentials\r\n");
+                            await writer.WriteAsync(ok ? $"{tag} OK [CAPABILITY {LoggedIn}] logged in\r\n" : $"{tag} NO [AUTHENTICATIONFAILED] invalid credentials\r\n");
                             break;
                         }
                         case "LIST":
@@ -450,6 +461,15 @@ public sealed class MailMonitorTests : IDisposable
                             var folder = rest.Split(' ')[0].Trim('"');
                             await writer.WriteAsync(Unseen.TryGetValue(folder, out var n)
                                 ? $"* STATUS {folder} (UNSEEN {n})\r\n{tag} OK status done\r\n" : $"{tag} NO no such folder\r\n");
+                            break;
+                        case "EXAMINE" or "SELECT" when Mail.TryGetValue(rest.Split(' ')[0].Trim('"'), out var opened):
+                            (open, writable) = (opened, verb == "SELECT");
+                            string box;
+                            lock (opened) box = $"* FLAGS (\\Seen)\r\n* {opened.Count} EXISTS\r\n* 0 RECENT\r\n* OK [UIDVALIDITY {Validity}] ok\r\n* OK [UIDNEXT {(opened.Count == 0 ? 1 : opened.Max(m => m.Uid) + 1)}] ok\r\n";
+                            await writer.WriteAsync(box + $"{tag} OK [{(writable ? "READ-WRITE" : "READ-ONLY")}] open\r\n");
+                            break;
+                        case "UID" when open is not null:
+                            await writer.WriteAsync(Uid(open, writable, rest) + $"{tag} OK done\r\n");
                             break;
                         case "NOOP":
                             await writer.WriteAsync($"{tag} OK\r\n");
@@ -464,6 +484,35 @@ public sealed class MailMonitorTests : IDisposable
                 }
             }
             catch (Exception e) when (e is IOException or System.Security.Authentication.AuthenticationException or ObjectDisposedException) { }
+        }
+
+        private static string Uid(List<Item> mail, bool writable, string rest)
+        {
+            var (what, args) = (rest.Split(' ', 2)[0].ToUpperInvariant(), rest.Split(' ', 2)[1]);
+            lock (mail)
+            {
+                if (what == "SEARCH")
+                {
+                    var since = Regex.Match(args, @"SINCE (\S+)") is { Success: true } d ? DateTime.Parse(d.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : DateTime.MinValue;
+                    return "* SEARCH" + string.Concat(mail.Where(m => !m.Seen && m.At.UtcDateTime.Date >= since && (m.Primary || !args.Contains("-category:promotions")) && !args.Contains("\"category:primary\"")).Select(m => " " + m.Uid)) + "\r\n";
+                }
+                var uids = args.Split(' ')[0].Split(',').SelectMany(r => r.Split(':').Select(int.Parse).Order().ToList() is [var a, var b] ? Enumerable.Range(a, b - a + 1).Select(n => (uint)n) : [uint.Parse(r)]).ToHashSet();
+                var picked = mail.Where(m => uids.Contains(m.Uid)).ToList();
+                if (what == "STORE")
+                {
+                    if (writable) foreach (var m in picked) m.Seen = true;
+                    return "";
+                }
+                static string Quoted(string s) => s.All(ch => ch is >= ' ' and < (char)127 and not ('"' or '\\')) ? $"\"{s}\"" : $"\"=?utf-8?B?{Convert.ToBase64String(Encoding.UTF8.GetBytes(s))}?=\"";
+                return string.Concat(picked.Select(m =>
+                {
+                    // "Ana Ruiz <ana@example.test>", or the address alone
+                    var (name, address) = m.From.Split('<') is [var n, var rest2] ? (Quoted(n.Trim()), rest2.TrimEnd('>')) : ("NIL", m.From);
+                    var from = $"(({name} NIL \"{address.Split('@')[0]}\" \"{address.Split('@')[1]}\"))";
+                    return $"* {mail.IndexOf(m) + 1} FETCH (UID {m.Uid} INTERNALDATE \"{m.At.ToString("dd-MMM-yyyy HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)} +0000\" "
+                        + $"ENVELOPE (NIL {Quoted(m.Subject)} {from} {from} {from} NIL NIL NIL NIL {(m.MessageId is null ? "NIL" : $"\"<{m.MessageId}>\"")}))\r\n";
+                }));
+            }
         }
 
         private async Task<Stream> Tls(Stream inner)

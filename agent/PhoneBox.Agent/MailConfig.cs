@@ -23,6 +23,11 @@ public sealed class MailAccount
     public string? Password { get; set; }
     /// <summary>The folders to count, separated by commas; INBOX when empty.</summary>
     public string? Folders { get; set; }
+    /// <summary>Only messages of the last this many days count; 0 (the default) counts them all.</summary>
+    public int Days { get; set; }
+    /// <summary>Only messages in the inbox's Primary tab count. Gmail only: other servers have no tabs, and it does nothing there.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool Primary { get; set; }
 }
 
 /// <summary>Mail accounts (Settings › General › Mail). Off by default.</summary>
@@ -33,6 +38,7 @@ public sealed partial class MailConfig
     public const int DefaultPort = 993;
     public const int MinEverySec = 60;
     internal const int MaxName = 40;
+    internal const int MaxDays = 365;
 
     /// <summary>Only <c>true</c> turns it on; any other value a hand edit leaves turns it off.</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
@@ -102,6 +108,8 @@ public sealed partial class MailConfig
             // "" is kept as is: a password removed on the page, until KeepPasswords has seen it
             Password = a.Password is null ? null : !ValidPassword(a.Password) && a.Password.Length > 0 ? null : a.Password,
             Folders = Clean(a.Folders, 400),
+            Days = Math.Clamp(a.Days, 0, MaxDays),
+            Primary = a.Primary,
         };
     }
 
