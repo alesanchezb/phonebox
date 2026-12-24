@@ -1010,7 +1010,13 @@ object State(IServiceProvider sp, long? ev, bool includeAndroid = true, string? 
 }
 
 // Upcoming calendar events (Agenda widget); the feed URLs stay here.
-app.MapGet("/api/calendar", (CalendarMonitor cal) => Results.Json(cal.Snapshot()));
+app.MapGet("/api/calendar", (CalendarMonitor cal, ConfigStore cfg) => Results.Json(cal.ForPhone(cfg.Get())));
+// The events of a month, for a Calendar widget that shows them (none while no widget does).
+app.MapGet("/api/calendar/month", (long? from, long? to, CalendarMonitor cal, ConfigStore cfg) =>
+    from is null || to is null ? Results.BadRequest() : Results.Json(cal.Month(cfg.Get(), from.Value, to.Value)));
+// Opens an event's online meeting on this computer by the event's id, only for a widget with its Join button on.
+app.MapPost("/api/calendar/join", (string? id, string? widget, HttpRequest req, CalendarMonitor cal) =>
+    cal.JoinMeeting(id, req.Headers["X-PhoneBox-Device"].ToString(), widget) is { } error ? Results.BadRequest(new { error }) : Results.Ok(new { ok = true }));
 // The calendars of this Mac, for Settings › Calendars: the click that lists them may let macOS ask for access. Local only (not on
 // the Wi-Fi allow-list): the phone never sees calendar names it was not given.
 app.MapPost("/api/calendars/mac", async (IServiceProvider services, CancellationToken ct) =>

@@ -5,6 +5,7 @@ import { invalidateDeckState, deckState, listenToggleButton, isSilencingSpeakers
 import { lyricAt, createLyricFetcher } from './lyrics.js';
 import { parseWidgets } from './stack.js';
 import { every, emptyHider } from './helpers.js';
+import { dayRows, dotColors, midnight, monthEvents } from './events.js';
 
 function bindProcessLink(box, sortTarget) {
   if (!hasProcessesPage()) return;
@@ -2435,43 +2436,65 @@ const CAL_BROWSE_MS = 60_000;
 
 W.calendar = {
   needs: ['tick'],
-  create(box) {
+  create(box, { o }) {
     let shown = '', offset = 0, back = 0;
+    // With "Show events" on, a day has a dot for each of its events and a tap on it lists them. The list sits next to the
+    // month in a wide widget and below it in a tall one; else a tapped day folds the month into its week, above the list
+    // (style.css decides, by the widget's shape).
+    const month = o.events === true ? monthEvents(o, () => self.update()) : null;
+    const list = month ? h('div', 'cal-list') : null;
+    let picked = 0, listed = ''; // the tapped day (its midnight; 0 = none), and what the list was last drawn for
+    const stay = () => {
+      clearTimeout(back);
+      if (offset || picked) back = setTimeout(() => { offset = picked = 0; self.update(); }, CAL_BROWSE_MS);
+    };
+    if (list) for (const touch of ['pointerdown', 'wheel']) list.addEventListener(touch, stay, { passive: true });
     // ‹ and › show the previous and next months; tapping the month's name, or a minute without a touch, comes back
-    const browse = (to) => {
+    const browse = (to, day = 0) => {
       haptic();
       offset = to;
-      clearTimeout(back);
-      if (offset) back = setTimeout(() => { offset = 0; self.update(); }, CAL_BROWSE_MS);
+      picked = day;
+      stay();
       self.update();
+    };
+    const dayButton = (cls, date, week) => {
+      const at = date.getTime(), events = month.on(at);
+      const b = h('button', cls + ' ev' + (at === picked ? ' picked' : '') + (week ? ' wk' : ''), h('span', null, date.getDate()),
+        h('span', 'cal-dots', dotColors(events).map((c) => { const dot = h('i'); dot.style.background = c; return dot; })));
+      b.type = 'button';
+      b.setAttribute('aria-label', date.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' }) + (events.length ? ` (${events.length})` : ''));
+      b.setAttribute('aria-pressed', String(at === picked));
+      b.addEventListener('click', (e) => { e.stopPropagation(); browse(offset, at === picked ? 0 : at); });
+      return b;
     };
     const self = {
       update() {
         const now = new Date();
         const firstDay = weekStartDay();
-        const key = now.toDateString() + '/' + firstDay + '/' + offset;
+        const first = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+        const y = first.getFullYear(), m = first.getMonth();
+        const lead = (first.getDay() - firstDay + 7) % 7;
+        const start = new Date(y, m, 1 - lead).getTime();
+        if (month) month.want(start);
+        const key = now.toDateString() + '/' + firstDay + '/' + offset + (month ? `/${picked}/${month.version}/${Math.floor(now / 60_000)}` : '');
         if (key === shown) return;
         shown = key;
-        const month = new Date(now.getFullYear(), now.getMonth() + offset, 1);
-        const y = month.getFullYear(), m = month.getMonth();
-        const first = new Date(y, m, 1), days = new Date(y, m + 1, 0).getDate();
-        const lead = (first.getDay() - firstDay + 7) % 7;
         const weekday = new Intl.DateTimeFormat(LOCALE, { weekday: 'narrow' });
         const weekend = (day) => day === 0 || day === 6;
         const cells = Array.from({ length: 7 }, (_, i) => {
           const day = (firstDay + i) % 7;
           return h('span', 'cal-h' + (weekend(day) ? ' we' : ''), weekday.format(new Date(2024, 0, 7 + day)));
         });
-        const prevDays = new Date(y, m, 0).getDate();
-        for (let i = 0; i < lead; i++) cells.push(h('span', 'cal-d out', prevDays - lead + 1 + i));
-        for (let d = 1; d <= days; d++) {
-          const wd = (first.getDay() + d - 1) % 7;
-          cells.push(h('span', 'cal-d' + (!offset && d === now.getDate() ? ' today' : '') + (weekend(wd) ? ' we' : ''), d));
+        const weeks = Math.ceil((lead + new Date(y, m + 1, 0).getDate()) / 7);
+        const pickedWeek = picked ? Math.floor(Math.round((picked - start) / 864e5) / 7) : -1;
+        for (let i = 0; i < weeks * 7; i++) {
+          const date = new Date(y, m, 1 - lead + i), d = date.getDate();
+          const cls = 'cal-d' + (date.getMonth() !== m ? ' out' : (!offset && d === now.getDate() ? ' today' : '') + (weekend(date.getDay()) ? ' we' : ''));
+          cells.push(month ? dayButton(cls, date, Math.floor(i / 7) === pickedWeek) : h('span', cls, d));
         }
-        const total = Math.ceil(cells.length / 7) * 7;
-        for (let d = 1; cells.length < total; d++) cells.push(h('span', 'cal-d out', d));
         const grid = h('div', 'cal', cells);
-        grid.style.gridTemplateRows = `auto repeat(${total / 7 - 1}, 1fr)`;
+        if (month) grid.style.setProperty('--weeks', weeks);
+        else grid.style.gridTemplateRows = `auto repeat(${weeks}, 1fr)`;
         const prev = h('button', 'cal-nav', '‹'), next = h('button', 'cal-nav', '›');
         // Each arrow is named by the month it shows, which Intl words in every language.
         // Locales whose default calendar uses non-Gregorian month boundaries (e.g. Persian Solar Hijri)
@@ -2481,12 +2504,21 @@ W.calendar = {
         const monthName = (d) => new Date(y, m + d, 1).toLocaleDateString(LOCALE, { ...calOpt, month: 'long', year: 'numeric' });
         prev.setAttribute('aria-label', monthName(-1));
         next.setAttribute('aria-label', monthName(1));
-        const name = h('span', 'cal-month' + (offset ? ' away' : ''), monthName(0));
+        const name = h('span', 'cal-month' + (offset || picked ? ' away' : ''), monthName(0));
         prev.addEventListener('click', (e) => { e.stopPropagation(); browse(offset - 1); });
         next.addEventListener('click', (e) => { e.stopPropagation(); browse(offset + 1); });
-        name.addEventListener('click', (e) => { if (offset) { e.stopPropagation(); browse(0); } });
+        name.addEventListener('click', (e) => { if (offset || picked) { e.stopPropagation(); browse(0); } });
         box.replaceChildren(h('div', 'w-title', prev, name, next,
-          h('span', 'w-sub', tp('Week ') + weekNumber(now, firstDay))), grid);
+          month?.errors.length ? h('span', 'ag-err', icon('warn')) : null,
+          h('span', 'w-sub', tp('Week ') + weekNumber(now, firstDay))), month ? h('div', 'cal-body', grid, list) : grid);
+        if (!month) return;
+        box.classList.toggle('day', !!picked);
+        // from the tapped day on; without one, what is still to come, or the whole of another month
+        const at = picked || (offset ? first.getTime() : midnight(now));
+        const same = listed === `${at}/${picked}`, top = list.scrollTop;
+        listed = `${at}/${picked}`;
+        list.replaceChildren(...dayRows(month, at, !!picked || !!offset));
+        list.scrollTop = same ? top : 0; // drawn again each minute: stay where it was scrolled to
       },
       destroy() { clearTimeout(back); },
     };

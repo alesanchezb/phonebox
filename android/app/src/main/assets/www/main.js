@@ -5641,10 +5641,11 @@ export async function loadConfig() {
 // All-day events have a date but no time zone: the agent sends the UTC midnight of that date. Show them on that date in
 // the phone's own zone (west of UTC they would land a day early, east of UTC run into the next day).
 const localDay = (ms) => { const d = new Date(ms); return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()).getTime(); };
+export const calendarEvents = (events) => (events || []).map((e) => (e.allDay ? { ...e, start: localDay(e.start), end: localDay(e.end) } : e)).sort((a, b) => a.start - b.start);
 export async function loadCalendar() {
   try {
     const cal = await api('/calendar');
-    cal.events = (cal.events || []).map((e) => (e.allDay ? { ...e, start: localDay(e.start), end: localDay(e.end) } : e)).sort((a, b) => a.start - b.start);
+    cal.events = calendarEvents(cal.events);
     D.calendar = cal;
     emit('calendar');
   } catch (_) {}

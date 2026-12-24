@@ -1,6 +1,7 @@
 import { $, API, BROWSER, D, degText, pcDeg, curPage, pages, PANEL_HEADERS, PREVIEW, LOCALE, Q_STYLE, agentClock, ago, api, bridge, cfg, cfgVersion, configMark, configReadSince, localWriteStored, loadConfig, noteFrameTouch, frameSwipe, color, cssVar, rulesPaused, toggleRulesPause, fillIcon, fmtDur, fmtHM, fmtMem, fmtReset, gotoPageRef, gpuMem, gpusOf, h, en, haptic, icon, openSheet, paceInfo, pad, pairedPcs, quotaProviders, r1, shortDur, shortGpu, store, switchPc, t, tick, toast, transport, emo, labelled, rich, tp, tpv, quotaText } from '../main.js';
 import { W } from '../registry.js';
 import { canKillAnywhere, dialEl, emptyHider, every } from './helpers.js';
+import { dayLabel, fromCalendars, joinButton, joinable } from './events.js';
 import { sameOriginFrame } from '../browser.js';
 import { FRAME_GRACE, spectrumShown, watchSpectrum } from './spectrum.js';
 
@@ -2373,18 +2374,16 @@ W.agenda = {
     const days = Math.max(1, Math.min(14, +o.days || 7));
     const showCountdown = o.showCountdown !== false;
     const showEndTime = o.showEndTime !== false;
-    const only = String(o.calendars || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+    const wanted = fromCalendars(o.calendars);
+    const canJoin = (e) => o.join === true && joinable(e);
+    const widget = `${ctx.page?.id}/${ctx.w?.id}`;
     let lastKey = '';
     const hm = (ms) => fmtHM(new Date(ms));
     const currentEventSubtitle = (event) => showEndTime
       ? tpv('Now · until {time}', { time: hm(event.end) })
       : `${tp('Now')} · ${hm(event.start)}`;
     const dayKey = (ms) => new Date(ms).toDateString();
-    const dayName = (ms) => {
-      const d = new Date(ms), now = new Date();
-      const diff = Math.round((new Date(d.toDateString()) - new Date(now.toDateString())) / 864e5);
-      return diff === 0 ? t('time.today') : diff === 1 ? t('time.tomorrow') : d.toLocaleDateString(LOCALE, { weekday: 'short', day: 'numeric', month: 'short' });
-    };
+    const dayName = dayLabel;
     const inMin = (ms) => {
       const m = Math.round((ms - Date.now()) / 60000);
       return m < 1 ? t('time.now') : m < 60 ? t('time.inDur', { dur: t('time.min', { m }) }) : m < 24 * 60 ? t('time.inDur', { dur: fmtDur(ms - Date.now()) }) : '';
@@ -2397,25 +2396,28 @@ W.agenda = {
       // its midnight is skipped (Santiago): the end is built from the date, not moved on from today's start.
       const wholeDays = Math.floor(days);
       const until = new Date(today.getFullYear(), today.getMonth(), today.getDate() + wholeDays).getTime() + (days - wholeDays) * 864e5;
-      const list = (cal?.events || []).filter((e) => e.end > now && e.start < until && (!only.length || only.includes(e.calendar.toLowerCase())));
+      const list = (cal?.events || []).filter((e) => e.end > now && e.start < until && wanted(e));
       hideWhenEmpty(!!cal?.updated && !list.length);
       const small = box.clientHeight < 110;
-      const key = JSON.stringify([list.map((e) => e.start + e.title), Math.floor(now / 30000), small, box.clientHeight]);
+      const key = JSON.stringify([list.map((e) => e.start + e.title + (canJoin(e) ? e.id : '')), Math.floor(now / 30000), small, box.clientHeight]);
       if (key === lastKey) return;
       lastKey = key;
       box.classList.toggle('small', small);
+      box.classList.remove('join');
       if (!cal) { box.replaceChildren(h('div', 'empty', t('w.loading'))); return; }
       if (!cal.updated && !list.length) { box.replaceChildren(h('div', 'w-title', o.title || en('Agenda')), h('div', 'empty', tp('Add a calendar in Settings › General'))); return; }
       const timed = list.filter((e) => !e.allDay);
       const cur = timed.find((e) => e.start <= now);
       const next = timed.find((e) => e.start > now);
       if (small) {
-        const e = cur || next || list[0];
+        // the meeting that starts now, though the one before it still runs
+        const e = cur && !canJoin(cur) && next && canJoin(next) ? next : cur || next || list[0];
         if (!e) { box.replaceChildren(h('div', 'ag-big-t', tp('No events')), h('div', 'ag-big-s', tpv('next {n} days', { n: days }))); return; }
         box.style.setProperty('--c', e.color);
         box.replaceChildren(
           h('div', 'ag-big-s', e === cur ? currentEventSubtitle(e) : e.allDay ? dayName(e.start) + tp(' · all day') : `${showCountdown && dayName(e.start) === t('time.today') ? inMin(e.start) || t('time.today') : dayName(e.start)} · ${hm(e.start)}`),
           h('div', 'ag-big-t', e.title));
+        if (canJoin(e)) { box.classList.add('join'); box.append(joinButton(e, widget)); }
         return;
       }
       const rows = [];
@@ -2426,12 +2428,13 @@ W.agenda = {
         const dk = dayKey(at);
         if (dk !== lastDay) { rows.push(h('div', 'ag-day', dayName(at))); lastDay = dk; }
         const isNow = e === cur;
-        const row = h('div', 'ag-row' + (isNow ? ' now' : ''),
+        const row = h('div', 'ag-row' + (isNow ? ' now' : '') + (canJoin(e) ? ' join' : ''),
           h('span', 'ag-dot'),
           h('span', 'ag-time', e.allDay ? tp('all day') : hm(e.start)),
           h('span', 'ag-title', e.title, o.location !== false && e.location ? h('small', null, ' · ' + e.location) : null),
           h('span', 'ag-when', isNow && showEndTime ? tpv('until {time}', { time: hm(e.end) })
-            : showCountdown && e === next ? inMin(e.start) : ''));
+            : showCountdown && e === next ? inMin(e.start) : ''),
+          canJoin(e) ? joinButton(e, widget) : null);
         row.style.setProperty('--c', e.color);
         if (isNow) row.style.setProperty('--p', Math.min(1, (now - e.start) / Math.max(1, e.end - e.start)));
         rows.push(row);
@@ -2916,21 +2919,24 @@ W.nextup = {
   create(box, ctx) {
     const { o } = ctx;
     const hideWhenEmpty = emptyHider(ctx);
-    const only = String(o.calendars || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
-    const when = h('div', 'nu-when'), title = h('div', 'nu-title'), meta = h('div', 'nu-meta'), bar = h('i'), track = h('div', 'track nu-track', bar);
-    box.append(h('div', 'w-title', o.title || en('Next up')), when, title, meta, track);
+    const wanted = fromCalendars(o.calendars);
+    const when = h('div', 'nu-when'), head = h('div', 'nu-head', when), title = h('div', 'nu-title'), meta = h('div', 'nu-meta'), bar = h('i'), track = h('div', 'track nu-track', bar);
+    box.append(h('div', 'w-title', o.title || en('Next up')), head, title, meta, track);
     let key = '';
     const hm = (ms) => fmtHM(new Date(ms));
     return {
       update() {
         const cal = D.calendar, now = Date.now();
-        const evs = (cal?.events || []).filter((e) => !e.allDay && e.end > now && (!only.length || only.includes(e.calendar.toLowerCase()))).sort((a, b) => a.start - b.start);
+        const evs = (cal?.events || []).filter((e) => !e.allDay && e.end > now && wanted(e)).sort((a, b) => a.start - b.start);
         const cur = evs.find((e) => e.start <= now), next = evs.find((e) => e.start > now);
         const ev = cur || next;
         hideWhenEmpty(!ev && !!(cal?.updated || evs.length));
-        const k = JSON.stringify([ev?.start, ev?.title, Math.floor(now / 15000), !!cal]);
+        // the meeting of the event shown, or of the one after it, which can start before that is over
+        const meeting = o.join === true ? [cur, next].find((e) => e && joinable(e, now)) : null;
+        const k = JSON.stringify([ev?.start, ev?.title, Math.floor(now / 15000), !!cal, meeting?.id]);
         if (k === key) return;
         key = k;
+        head.replaceChildren(when, ...(meeting ? [joinButton(meeting, `${ctx.page?.id}/${ctx.w?.id}`, meeting === ev ? undefined : t('w.joinNamed', { title: meeting.title }))] : []));
         box.classList.toggle('now', !!cur);
         track.hidden = !cur;
         if (!ev) {

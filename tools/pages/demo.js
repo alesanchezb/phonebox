@@ -468,20 +468,38 @@
   }
 
   // made-up calendar around the current time: one meeting is on now
-  function calendar() {
+  // join: whether a widget has its Join button on; only then do the events carry the service and an id, as the agent sends them
+  function calendar(join) {
     const day = new Date(new Date().toDateString()).getTime(), H = 3600e3, M = 60e3, t = now();
     const ev = (title, start, mins, cal, color, location, allDay = false) => ({ title, start, end: start + mins * M, allDay, location, calendar: cal, color });
     const work = '#60a5fa', home = '#34d399';
     const utcDay = (n) => { const d = new Date(); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate() + n); };
     return { updated: t - 4 * M, errors: [], events: [
-      ev('Design review', t - 20 * M, 45, 'Work', work, 'Room 4'),
-      ev('1:1 with Sam', t + 90 * M, 30, 'Work', work, null),
+      { ...ev('Design review', t - 20 * M, 45, 'Work', work, 'Room 4'), ...(join ? { id: 'DE51', join: 'Google Meet' } : {}) },
+      { ...ev('1:1 with Sam', t + 90 * M, 30, 'Work', work, null), ...(join ? { id: '5A40', join: 'Zoom' } : {}) },
       ev('Gym', day + 18.5 * H, 60, 'Personal', home, null),
       ev('Release day', utcDay(1), 24 * 60, 'Work', work, null, true), // all-day: UTC midnight of the date, as the agent sends it
       ev('Sprint planning', day + 33.5 * H, 60, 'Work', work, 'Big room'),
       ev('Lunch with Alex', day + 36 * H, 60, 'Personal', home, 'Noodle bar'),
       ev('Dentist', day + 2 * 24 * H + 10 * H, 45, 'Personal', home, null),
     ].sort((a, b) => a.start - b.start) };
+  }
+
+  // What a Calendar widget with "Show events" on asks for: from last month to a year ahead, as the agent reads them
+  function calendarMonth(from, to) {
+    const d = new Date(), H = 3600e3, M = 60e3, work = '#60a5fa', home = '#34d399', family = '#f472b6';
+    const first = new Date(d.getFullYear(), d.getMonth() - 1, -7).getTime(), last = new Date(d.getFullYear(), d.getMonth() + 14, 1).getTime();
+    if (from < first || to > last) return { state: 'outside', events: [], errors: [] };
+    const events = [];
+    const add = (title, start, mins, cal, color, allDay = false) => events.push({ title, start, end: start + mins * M, allDay, location: null, calendar: cal, color });
+    for (let i = 0; i < 400 + 40; i++) {
+      const day = new Date(d.getFullYear(), d.getMonth() - 1, 1 + i), at = day.getTime(), wd = day.getDay(), n = day.getDate();
+      if (wd === 1) add('Sprint planning', at + 9.5 * H, 60, 'Work', work);
+      if (wd === 4) add('Gym', at + 18.5 * H, 60, 'Personal', home);
+      if (n === 12) add('Release day', Date.UTC(day.getFullYear(), day.getMonth(), n), 24 * 60, 'Work', work, true);
+      if (n === 20) { add("Mum's birthday", Date.UTC(day.getFullYear(), day.getMonth(), n), 24 * 60, 'Family', family, true); add('Dentist', at + 10 * H, 45, 'Personal', home); }
+    }
+    return { state: 'ok', events: events.filter((e) => e.start < to + 24 * H && e.end > from - 24 * H).sort((a, b) => a.start - b.start), errors: [] };
   }
 
   function quotas() {
@@ -1195,7 +1213,13 @@
           { tool: 'Bash', detail: 'npm', at: n - 20e3, running: true },
         ] });
     }
-    if (path === '/api/calendar') return json(calendar());
+    const joins = (w) => (w.type === 'agenda' || w.type === 'nextup') && w.options?.join === true;
+    if (path === '/api/calendar') return json(calendar(shownWidgets(await config()).some(joins)));
+    if (path === '/api/calendar/join' && method === 'POST')
+      return shownWidgets(await config()).some(joins) ? json({ ok: true }) : json({ error: "Joining meetings is off: turn on the Join button in the widget's settings" }, 400);
+    if (path === '/api/calendar/month')
+      return json(shownWidgets(await config()).some((w) => w.type === 'calendar' && w.options?.events === true)
+        ? calendarMonth(Number(q.get('from')), Number(q.get('to'))) : { state: 'off', events: [], errors: [] });
     if (path === '/api/docker') return json({ ...docker(), control: allows(await config(), (t) => t === 'docker') });
     // the MQTT widget: the state, the time of the last message and a kind of error, as the agent answers (never the broker or a topic)
     if (path === '/api/mqtt/status') { const c = await config(); return json(c.mqtt?.enabled === false ? { state: 'off', lastMessageAt: null, errorKind: null } : { state: 'connected', lastMessageAt: now() - 4000, errorKind: null }); }

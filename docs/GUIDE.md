@@ -690,6 +690,21 @@ market's prefix: `us` for US stocks (`usaapl`), `hk` for Hong Kong (`hk00700`), 
 China (`sh000001`). Then add the widget. The agent reads the quotes from Tencent's public quote feed, with no key or
 account, only while a Stocks widget is on an enabled page; it sends the feed the symbols and nothing about you.
 
+### Calendar widgets: joining a meeting, and a month with its events
+
+**Agenda** and **Next up** have a **Join button for online meetings** switch (off by default). While it is on, an event
+whose invitation has a meeting link gets a *Join* button from 15 minutes before it starts until it ends, and a tap opens
+the meeting in the **computer's** browser. Google Meet, Zoom, Microsoft Teams, Webex, GoTo Meeting, Whereby, Jitsi Meet
+(meet.jit.si), Proton Meet, Slack huddles and FaceTime links are known; anyone can send an invitation, so a link to any
+other site is never offered. The link stays on the computer: the phone gets the service's name and sends back the
+event's id.
+
+**Calendar**, the month, has a **Show events** switch (off by default): a dot for each event, in its calendar's colour,
+and a tap on a day lists what is on it and on the days after it. In a squarish widget the month folds into that day's
+week with the list below it (tap the day again for the whole month); a wide or a tall widget shows both all the time.
+Months from last month to a year ahead have their events. **Only these calendars** picks which ones count, by the names
+you gave them in **Settings › General › Calendars**.
+
 ### Widgets that hide when they have nothing to show
 
 **Agenda** has a **Show end time for ongoing events** switch on each card, including in a Smart Stack.

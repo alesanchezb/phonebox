@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json.Serialization;
 
 namespace PhoneBox.Agent;
 
@@ -11,6 +12,20 @@ public sealed record CalendarEvent(string Title, long Start, long End, bool AllD
     /// </summary>
     internal string Source { get; init; } = "";
 
+    /// <summary>The event's own identifier in its feed, for <see cref="Id"/>; the phone never gets it.</summary>
+    internal string Uid { get; init; } = "";
+
+    /// <summary>The link that joins the event's online meeting. It stays on this computer: the phone gets <see cref="Id"/> and <see cref="Join"/>.</summary>
+    internal MeetingLink? Meeting { get; init; }
+
+    /// <summary>What the phone names this event by when it asks to join its meeting. Only set while a widget offers that, see <see cref="CalendarMonitor.ForPhone"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Id { get; init; }
+
+    /// <summary>The meeting's service ("Google Meet"), set together with <see cref="Id"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Join { get; init; }
+
     internal static string SourceOf(string url) =>
         Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(url.Trim())))[..16];
 }
@@ -18,17 +33,31 @@ public sealed record CalendarEvent(string Title, long Start, long End, bool AllD
 public sealed record CalendarSnapshot(IReadOnlyList<CalendarEvent> Events, long Updated, IReadOnlyList<string> Errors);
 
 /// <summary>
+/// The events of one month for a Calendar widget (see <see cref="CalendarMonitor.Month"/>). <c>State</c> says why there may
+/// be none: "ok" (there are none), "reading" (not read yet, ask again soon), "outside" (further from today than is read) or
+/// "off" (no Calendar widget shows events).
+/// </summary>
+public sealed record CalendarMonth(string State, IReadOnlyList<CalendarEvent> Events, IReadOnlyList<string> Errors);
+
+/// <summary>
 /// Upcoming events from iCalendar (ICS) feeds — Google's "secret address in iCal format", Outlook's published
 /// calendar link, iCloud public calendars, any CalDAV server's export — and, on a Mac, from the calendars of this Mac's
 /// Calendar app ("mac-calendar:" addresses, read by <see cref="IMacCalendars"/>) or, on a Linux desktop, from those of its
 /// accounts ("desktop-calendar:" addresses, read by <see cref="IDesktopCalendars"/>). Fetched every 10 minutes; the URLs stay
-/// on this computer (they are secrets), the phone only gets the events of the next two weeks.
+/// on this computer (they are secrets), the phone only gets the events of the next two weeks, and of the month a Calendar
+/// widget that shows events is on.
 /// Recurring events are expanded for the usual rules (daily / weekly / monthly / yearly, INTERVAL, COUNT, UNTIL,
 /// BYDAY, EXDATE, moved occurrences via RECURRENCE-ID).
 /// </summary>
 public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor> log, IMacCalendars? mac = null, IDesktopCalendars? desktop = null) : BackgroundService
 {
     private const int DaysAhead = 14;
+    /// <summary>How far a Calendar widget that shows events can be browsed: from last month to this many months ahead.</summary>
+    internal const int MonthsAhead = 12;
+    /// <summary>What one answer for a month holds at most.</summary>
+    internal const int MaxMonthEvents = 1500;
+    /// <summary>The longest span one answer covers: a month's grid of six weeks and the days its list goes on for.</summary>
+    internal const int MaxMonthDays = 62;
     /// <summary>
     /// More room than a news feed gets: Google's secret iCal address sends the calendar's whole history, not only the
     /// upcoming events (a busy calendar from 2018 passes 10 MB, #2244), while the cap still bounds a hostile or broken answer.
@@ -40,7 +69,13 @@ public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor>
     internal Func<string, TimeSpan> ProcessingBudget { get; init; } = _ => DefaultProcessingBudget;
     private const string Accept = "text/calendar, */*;q=0.1";
     private volatile CalendarSnapshot _snap = new([], 0, []);
+    // every event read for the Calendar widgets, with its window; null while none of them shows events
+    private volatile Reading? _months;
+    private sealed record Reading(IReadOnlyList<CalendarEvent> Events, long From, long To);
     private string _sourcesKey = "";
+
+    /// <summary>Test seam: opens a meeting's link on this computer.</summary>
+    internal Action<Uri> Opener { get; init; } = FeedMonitor.OpenInBrowser;
 
     /// <summary>Test seam: the HTTP handler behind the fetches (the real ones refuse loopback, and private addresses except for local hosts).</summary>
     internal HttpMessageHandler? Handler { get; init; }
@@ -53,6 +88,71 @@ public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor>
         : _public ??= new HttpClient(Handler ?? FeedHttp.CreateHandler(allowPrivate: false), disposeHandler: Handler is null) { Timeout = Timeout.InfiniteTimeSpan };
 
     public CalendarSnapshot Snapshot() => _snap;
+
+    // ---------------------------------------------------------------- online meetings
+
+    private static readonly string[] JoinWidgets = ["agenda", "nextup"];
+
+    /// <summary>An Agenda or Next up widget on an enabled page has its "Join" button on (off by default).</summary>
+    internal static bool JoinWanted(AgentConfig c) =>
+        c.Widgets(enabledPagesOnly: true).Any(w => JoinWidgets.Contains(w.Type) && w.Bool("join") == true);
+
+    /// <summary>
+    /// The events of the next two weeks as the phone gets them: while a widget offers to join meetings, those that have one
+    /// also carry its service and the id to ask for it with. The link itself never leaves this computer.
+    /// </summary>
+    public CalendarSnapshot ForPhone(AgentConfig c)
+    {
+        var snap = _snap;
+        return JoinWanted(c) ? snap with { Events = snap.Events.Select(e => e.Meeting is null || e.AllDay ? e : e with { Id = IdOf(e), Join = e.Meeting.Service }).ToList() } : snap;
+    }
+
+    /// <summary>An occurrence's name in a request: a hash, as the feed's own identifier can hold an e-mail address.</summary>
+    private static string IdOf(CalendarEvent e) => CalendarEvent.SourceOf($"{e.Source}\n{e.Uid}\n{e.Start}");
+
+    /// <summary>
+    /// Opens the meeting of an event in this computer's browser. <paramref name="widget"/> ("pageId/widgetId", see
+    /// <see cref="PanelWidgets.Find"/>) must be an Agenda or Next up widget on an enabled page this phone shows, with "Join" on;
+    /// the link is the one the agent found in the calendar itself. Returns an error message, or null when it worked.
+    /// </summary>
+    public string? JoinMeeting(string? id, string? deviceId, string? widget)
+    {
+        var c = config.Get();
+        if (!JoinWidgets.Any(type => PanelWidgets.Find(c, deviceId, widget, type)?.Bool("join") == true))
+            return "Joining meetings is off: turn on the Join button in the widget's settings";
+        if (string.IsNullOrEmpty(id) || _snap.Events.FirstOrDefault(e => e.Meeting is not null && IdOf(e) == id)?.Meeting is not { } meeting)
+            return "That meeting is no longer in your calendars";
+        try { Opener(meeting.Address); }
+        catch (Exception ex) { log.LogWarning("calendars: could not open a meeting: {Msg}", ex.GetType().Name); return "Could not open it on the computer"; }
+        log.LogInformation("calendars: joining a {Service} meeting from the phone", meeting.Service); // never its title or link
+        return null;
+    }
+
+    // ---------------------------------------------------------------- a month
+
+    /// <summary>A Calendar widget on an enabled page shows events (off by default).</summary>
+    internal static bool MonthWanted(AgentConfig c) =>
+        c.Widgets(enabledPagesOnly: true).Any(w => w.Type == "calendar" && w.Bool("events") == true);
+
+    /// <summary>
+    /// The events between the two times (Unix milliseconds, <see cref="MaxMonthDays"/> apart at most) for a Calendar widget,
+    /// from what was read last.
+    /// </summary>
+    public CalendarMonth Month(AgentConfig c, long fromMs, long toMs)
+    {
+        const long day = 86_400_000;
+        if (!MonthWanted(c)) return new("off", [], []);
+        if (_months is not { } read) return new("reading", [], []);
+        // compared by subtraction: the times come from the request and may be any number
+        if (fromMs < read.From || fromMs >= read.To || toMs <= fromMs || toMs > read.To) return new("outside", [], []);
+        toMs = Math.Min(toMs, fromMs + MaxMonthDays * day);
+        // all-day events are at midnight UTC of their date, whatever the phone's zone: a day more on either side has them all
+        return new("ok", read.Events.Where(e => e.Start < toMs + day && Math.Max(e.End, e.Start + 1) > fromMs - day).Take(MaxMonthEvents).ToList(), _snap.Errors);
+    }
+
+    private static long UnixMs(DateTime utc) => new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)).ToUnixTimeMilliseconds();
+
+    // ---------------------------------------------------------------- reading
 
     public override void Dispose()
     {
@@ -98,7 +198,8 @@ public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor>
         while (!ct.IsCancellationRequested)
         {
             var sources = config.Get().Calendars.Where(c => !string.IsNullOrWhiteSpace(c.Url)).ToList();
-            var key = string.Join("|", sources.Select(s => s.Url + s.Name + s.Color));
+            // a Calendar widget that starts to show events needs the wider window at once
+            var key = string.Join("|", sources.Select(s => s.Url + s.Name + s.Color)) + MonthWanted(config.Get());
             // every 10 minutes, right after the calendars change, and on /api/refresh
             if (key != _sourcesKey || DateTime.UtcNow >= next || Wake.Count != wakes)
             {
@@ -117,8 +218,16 @@ public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor>
     {
         var events = new List<CalendarEvent>();
         var errors = new List<string>();
-        var from = DateTime.UtcNow.Date.AddDays(-1);
-        var to = from.AddDays(DaysAhead + 1);
+        var soonFrom = DateTime.UtcNow.Date.AddDays(-1);
+        var soonTo = soonFrom.AddDays(DaysAhead + 1);
+        var (from, to) = (soonFrom, soonTo);
+        var months = MonthWanted(config.Get());
+        if (months)
+        {
+            // last month's grid can start a week before it, and the last month's list goes on into the one after
+            var month = new DateTime(soonFrom.Year, soonFrom.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+            (from, to) = (month.AddMonths(-1).AddDays(-8), month.AddMonths(MonthsAhead + 2));
+        }
         // the calendars of this Mac are read together, in one run of the calendar reader
         var macSources = sources.Where(s => MacCalendarSource.IdOf(s.Url) is not null).ToList();
         MacCalendarEvents? macEvents = null;
@@ -176,8 +285,13 @@ public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor>
             }
         }
         foreach (var gone in _lastGood.Keys.Except(sources.Select(s => s.Url)).ToList()) _lastGood.Remove(gone);
-        _snap = new(events.OrderBy(e => e.Start).ThenBy(e => e.Title).ToList(), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), errors);
-        if (sources.Count > 0) log.LogInformation("calendars: {Count} events{Errors}", events.Count, errors.Count > 0 ? "; " + string.Join("; ", errors) : "");
+        var sorted = events.OrderBy(e => e.Start).ThenBy(e => e.Title).ToList();
+        _months = months ? new(sorted, UnixMs(from), UnixMs(to)) : null;
+        // the two weeks everything else uses (Agenda, Next up, the rules), whatever window was read
+        var (soonFromMs, soonToMs) = (UnixMs(soonFrom), UnixMs(soonTo));
+        var soon = sorted.Where(e => e.Start < soonToMs && (e.End > soonFromMs || e.End == e.Start && e.Start >= soonFromMs)).ToList();
+        _snap = new(soon, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), errors);
+        if (sources.Count > 0) log.LogInformation("calendars: {Count} events{Errors}", soon.Count, errors.Count > 0 ? "; " + string.Join("; ", errors) : "");
     }
 
     /// <summary>What was read of a calendar of this Linux desktop; throws with the reason when it was not.</summary>
@@ -189,7 +303,9 @@ public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor>
     /// <summary>The events of one calendar of this Mac, named and coloured as its source in the settings.</summary>
     internal static List<CalendarEvent> MacEvents(IEnumerable<MacCalendarEvent> events, string calendarId, string name, string? color, string source) =>
         events.Where(e => e.Calendar == calendarId && e.End >= e.Start)
-            .Select(e => new CalendarEvent(e.Title, e.Start, e.End, e.AllDay, string.IsNullOrWhiteSpace(e.Location) ? null : e.Location, name, color ?? "#60a5fa") { Source = source })
+            .Select(e => new CalendarEvent(e.Title, e.Start, e.End, e.AllDay, string.IsNullOrWhiteSpace(e.Location) ? null : e.Location, name, color ?? "#60a5fa")
+                // the reader sends no identifier or notes: the title tells events apart, and a meeting is found by its place only
+                { Source = source, Uid = e.Title, Meeting = MeetingLinks.Find([e.Location]) })
             .ToList();
 
     /// <summary>
@@ -315,6 +431,8 @@ public static class Ics
             var rrule = e.FirstOrDefault(p => p.Name == "RRULE")?.Value;
             var isOverride = e.Any(p => p.Name == "RECURRENCE-ID");
 
+            MeetingLink? meeting = null;
+            var searched = false;
             IEnumerable<DateTime> starts = [start];
             if (rrule is not null && !isOverride)
             {
@@ -337,7 +455,9 @@ public static class Ics
                     var f = s + length;
                     if (f <= fromUtc && !(length == TimeSpan.Zero && s >= fromUtc)) continue;
                     if (s >= toUtc) break;
-                    result.Add(new CalendarEvent(title, Ms(s), Ms(f), allDay, location, "", ""));
+                    // looked for once, and only in an event the window shows: a feed holds years of them
+                    if (!searched) (meeting, searched) = (MeetingLinks.Find(MeetingFields(e)), true);
+                    result.Add(new CalendarEvent(title, Ms(s), Ms(f), allDay, location, "", "") { Uid = uid, Meeting = meeting });
                 }
             }
             catch (ArgumentOutOfRangeException)
@@ -350,6 +470,12 @@ public static class Ics
     }
 
     private static long Ms(DateTime utc) => new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)).ToUnixTimeMilliseconds();
+
+    /// <summary>Where an online meeting's link can be, the fields made for it first (Google's, RFC 7986's, Outlook's), then what people type.</summary>
+    private static readonly string[] MeetingNames = ["X-GOOGLE-CONFERENCE", "CONFERENCE", "X-MICROSOFT-SKYPETEAMSMEETINGURL", "URL", "LOCATION", "DESCRIPTION", "X-ALT-DESC"];
+
+    private static IEnumerable<string> MeetingFields(List<Prop> e) =>
+        MeetingNames.SelectMany(name => e.Where(p => p.Name == name)).Select(p => Unescape(p.Value));
 
     /// <summary>Occurrence starts (UTC) of a recurring event; wall-clock times stay put across DST changes.</summary>
     private static IEnumerable<DateTime> Expand(DateTime firstUtc, string rrule, TimeZoneInfo? zone, bool allDay, DateTime fromUtc, DateTime toUtc, TimeZoneInfo localZone, CancellationToken ct)

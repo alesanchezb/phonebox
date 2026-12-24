@@ -1234,6 +1234,7 @@ html.beat-3 .sess.busy .st, html.beat-4 .sess.shell .st, html.beat-2 .sess.waiti
 .cal { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; font-size: clamp(10px, 6cqh, 15px); }
 .cal-h { font-size: .78em; color: var(--muted); font-weight: 600; }
 .cal-d { display: grid; place-items: center; border-radius: 8px; }
+.cal-d.ev { position: relative; border: 0; padding: 0; background: none; color: inherit; font: inherit; touch-action: manipulation; }
 .cal-d.out { color: var(--dim); opacity: .5; }
 .cal .we { color: #fca5a5; }
 .cal-d.today { background: rgb(var(--ambient)); color: #06080b; font-weight: 700; }
@@ -1242,6 +1243,26 @@ html.beat-3 .sess.busy .st, html.beat-4 .sess.shell .st, html.beat-2 .sess.waiti
 .cal-nav:active { background: rgba(255, 255, 255, .12); }
 .cal-month { overflow: hidden; text-overflow: ellipsis; }
 .cal-month.away { color: rgb(var(--ambient)); }
+/* with events: a dot for each one, and the list of a day. A squarish widget folds the month into the tapped day's week; a
+   wide or a tall one has room for both all the time */
+.cal-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.cal-body .cal { grid-template-rows: auto repeat(var(--weeks), 1fr); }
+.cal-d.picked { box-shadow: inset 0 0 0 1.5px rgb(var(--ambient)); }
+.cal-dots { position: absolute; left: 0; right: 0; bottom: 9%; display: flex; justify-content: center; gap: 2px; }
+.cal-dots i { width: clamp(3px, 1.6cqh, 5px); height: clamp(3px, 1.6cqh, 5px); border-radius: 50%; }
+.cal-d.today .cal-dots i { background: currentColor !important; } /* a calendar's colour can be the accent's */
+.cal-list { flex: 1 1 0; min-width: 0; min-height: 0; display: none; flex-direction: column; gap: 2px; overflow-y: auto; }
+.cal-list > * { flex-shrink: 0; }
+.cal-list .ag-row { grid-template-columns: 8px fit-content(45%) minmax(0, 1fr); }
+.cal-list .ag-row.past { opacity: .55; }
+.cal-none { padding: 4px 6px; color: var(--muted); font-size: 13px; }
+.w-calendar.day .cal-list { display: flex; }
+@container (min-aspect-ratio: 801/1000) and (max-aspect-ratio: 1599/1000) {
+  .w-calendar.day .cal { flex: none; grid-template-rows: auto 2.5em; }
+  .w-calendar.day .cal-d:not(.wk) { display: none; }
+}
+@container (min-aspect-ratio: 1600/1000) { .cal-body { flex-direction: row; gap: 12px; } .cal-body .cal { flex: 1 1 0; } .cal-list { display: flex; } }
+@container (max-aspect-ratio: 800/1000) { .cal-body .cal { flex: 3 1 0; } .cal-list { display: flex; flex: 2 1 0; } }
 
 /* ---------- pomodoro ---------- */
 .w-pomodoro { --q: #ef4444; }
@@ -2360,6 +2381,16 @@ html.beat-4 .obs-pill.on .obs-led { box-shadow: 0 0 34px rgba(239, 68, 68, .9); 
 .ag-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ag-title small { color: var(--muted); font-size: 12px; }
 .ag-when { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--c); font-size: 12px; font-weight: 600; white-space: nowrap; }
+/* joins the meeting of an event that is about to start or running */
+.join-btn { flex: none; display: inline-flex; align-items: center; gap: 5px; max-width: 100%; border: 0; border-radius: 999px; padding: 6px 13px; background: rgb(var(--ambient)); color: #06080b; font: inherit; font-size: 13px; font-weight: 700; line-height: 1.2; text-transform: none; letter-spacing: 0; touch-action: manipulation; }
+.join-btn span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.join-btn:active { filter: brightness(.85); }
+.ag-row.join { grid-template-columns: 8px fit-content(40%) minmax(0, 1fr) fit-content(30%) auto; }
+/* the title keeps its room: a narrow list leaves out the countdown, then the button's word */
+@container (max-width: 479px) { .ag-row.join { grid-template-columns: 8px fit-content(40%) minmax(0, 1fr) auto; } .ag-row.join > .ag-when { display: none; } }
+@container (max-width: 359px) { .ag-row > .join-btn { padding: 6px 10px; } .ag-row > .join-btn span { display: none; } }
+.w-agenda.small.join { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; column-gap: 10px; }
+.w-agenda.small.join > .join-btn { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
 .w-agenda.small { justify-content: center; gap: 2px; border-inline-start: 4px solid var(--c, #60a5fa); }
 .ag-big-s { font-size: clamp(11px, 16cqh, 15px); color: var(--c, #60a5fa); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ag-big-t { font-size: clamp(14px, 26cqh, 26px); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -2796,6 +2827,9 @@ body.waking::after { opacity: 0; pointer-events: auto; transition: opacity .2s e
 
 /* ---------- next up ---------- */
 .nu-when { font-size: 13px; font-weight: 600; color: var(--nu, rgb(var(--ambient))); text-transform: uppercase; letter-spacing: .04em; }
+.nu-head { display: flex; align-items: center; gap: 8px; }
+.nu-head .nu-when { flex: 1; min-width: 0; }
+.nu-head .join-btn { max-width: 65%; }
 .nu-title { font-size: clamp(16px, 9cqmin, 34px); font-weight: 700; line-height: 1.15; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .nu-meta { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: auto; }
 .nu-track { margin-top: 6px; }
@@ -3564,8 +3598,8 @@ body[data-theme="white"] :is(#dots.pagebar, #dots.paused, .sub-back, #overview, 
 body[data-theme="white"] #dots i,
 body[data-theme="white"] .stack-dot { background: var(--line); }
 body[data-theme="white"] #dots :is(i.on, .dot.aim i),
-body[data-theme="white"] :is(.cal-d.today, .nv-btn.go, .stack-dot.active) { background: var(--accent); }
-body[data-theme="white"] .cal-d.today,
+body[data-theme="white"] :is(.cal-d.today, .nv-btn.go, .stack-dot.active, .join-btn) { background: var(--accent); }
+body[data-theme="white"] :is(.cal-d.today, .join-btn),
 body[data-theme="white"] .nv-btn.go { background: var(--text); color: var(--bg); }
 body[data-theme="white"] .m-swap :is(.sw-pc, .sw-ph) { background: transparent; color: var(--text); }
 body[data-theme="white"] .m-swap:not(.phone) .sw-pc,
