@@ -166,6 +166,8 @@ if (OperatingSystem.IsLinux())
     // DesktopNotifications is created by ComputerNotifications to avoid circular dependency
     builder.Services.AddSingleton<ComputerNotifications>();
     builder.Services.AddHostedService(sp => sp.GetRequiredService<ComputerNotifications>());
+    // this desktop's own calendars (GNOME Online Accounts, Evolution), read from Evolution Data Server only when one was added
+    builder.Services.AddSingleton<IDesktopCalendars>(_ => DesktopCalendars.Create());
 }
 #endif
 builder.Services.AddSingleton<CommandRunner>();
@@ -1013,6 +1015,9 @@ app.MapGet("/api/calendar", (CalendarMonitor cal) => Results.Json(cal.Snapshot()
 // the Wi-Fi allow-list): the phone never sees calendar names it was not given.
 app.MapPost("/api/calendars/mac", async (IServiceProvider services, CancellationToken ct) =>
     Results.Json(services.GetService<IMacCalendars>() is { } mac ? await mac.ListAsync(ask: true, ct) : MacCalendarSource.NotHere));
+// The same for the calendars of a Linux desktop's accounts. Local only too: a calendar's name can be the account's address.
+app.MapPost("/api/calendars/desktop", async (IServiceProvider services, CancellationToken ct) =>
+    Results.Json(services.GetService<IDesktopCalendars>() is { } desktop ? await desktop.ListAsync(ct) : DesktopCalendarSource.NotHere));
 
 // Headlines for the Feeds widget; the feed and article addresses stay here, the phone opens an article by its id.
 app.MapGet("/api/feeds", (FeedMonitor feeds) =>

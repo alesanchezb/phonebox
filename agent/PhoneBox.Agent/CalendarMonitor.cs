@@ -20,12 +20,13 @@ public sealed record CalendarSnapshot(IReadOnlyList<CalendarEvent> Events, long 
 /// <summary>
 /// Upcoming events from iCalendar (ICS) feeds — Google's "secret address in iCal format", Outlook's published
 /// calendar link, iCloud public calendars, any CalDAV server's export — and, on a Mac, from the calendars of this Mac's
-/// Calendar app ("mac-calendar:" addresses, read by <see cref="IMacCalendars"/>). Fetched every 10 minutes; the URLs stay on
-/// this computer (they are secrets), the phone only gets the events of the next two weeks.
+/// Calendar app ("mac-calendar:" addresses, read by <see cref="IMacCalendars"/>) or, on a Linux desktop, from those of its
+/// accounts ("desktop-calendar:" addresses, read by <see cref="IDesktopCalendars"/>). Fetched every 10 minutes; the URLs stay
+/// on this computer (they are secrets), the phone only gets the events of the next two weeks.
 /// Recurring events are expanded for the usual rules (daily / weekly / monthly / yearly, INTERVAL, COUNT, UNTIL,
 /// BYDAY, EXDATE, moved occurrences via RECURRENCE-ID).
 /// </summary>
-public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor> log, IMacCalendars? mac = null) : BackgroundService
+public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor> log, IMacCalendars? mac = null, IDesktopCalendars? desktop = null) : BackgroundService
 {
     private const int DaysAhead = 14;
     /// <summary>
@@ -134,6 +135,9 @@ public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor>
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested) { macError = ex.Message; }
         }
+        // and so are those of this Linux desktop, over one connection; each is iCalendar text, handled below as a feed's
+        var desktopIds = sources.Select(s => DesktopCalendarSource.IdOf(s.Url)).OfType<string>().ToList();
+        var desktopTexts = desktop is not null && desktopIds.Count > 0 ? await desktop.ReadAsync(desktopIds, from, to, ct) : null;
         foreach (var src in sources)
         {
             var name = string.IsNullOrWhiteSpace(src.Name) ? "Calendar" : src.Name;
@@ -158,7 +162,7 @@ public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor>
             }
             try
             {
-                var text = await FetchAsync(src.Url, ct);
+                var text = DesktopCalendarSource.IsDesktopSource(src.Url) ? DesktopText(desktopTexts, src.Url) : await FetchAsync(src.Url, ct);
                 var source = CalendarEvent.SourceOf(src.Url);
                 var fresh = ParseWithinBudget(text, from, to, name, src.Color, source, ProcessingBudget(src.Url), ct);
                 _lastGood[src.Url] = fresh;
@@ -175,6 +179,12 @@ public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor>
         _snap = new(events.OrderBy(e => e.Start).ThenBy(e => e.Title).ToList(), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), errors);
         if (sources.Count > 0) log.LogInformation("calendars: {Count} events{Errors}", events.Count, errors.Count > 0 ? "; " + string.Join("; ", errors) : "");
     }
+
+    /// <summary>What was read of a calendar of this Linux desktop; throws with the reason when it was not.</summary>
+    private static string DesktopText(IReadOnlyDictionary<string, DesktopCalendarText>? read, string url) =>
+        read is null ? throw new InvalidOperationException("only on Linux")
+        : DesktopCalendarSource.IdOf(url) is not { } id || !read.TryGetValue(id, out var calendar) ? throw new InvalidOperationException("not a calendar of this computer")
+        : calendar.Text ?? throw new InvalidOperationException(calendar.Error);
 
     /// <summary>The events of one calendar of this Mac, named and coloured as its source in the settings.</summary>
     internal static List<CalendarEvent> MacEvents(IEnumerable<MacCalendarEvent> events, string calendarId, string name, string? color, string source) =>

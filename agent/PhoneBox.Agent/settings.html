@@ -958,10 +958,12 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
           Google Calendar › Settings › your calendar › <i>Secret address in iCal format</i>; Outlook › Settings › Calendar › Shared calendars ›
           <i>Publish a calendar</i> (ICS link); iCloud › share as a public calendar (<code>webcal://</code> works). The addresses stay on this computer.</p>
         <p class="hint" id="calMacHint" style="margin:0 0 12px;display:none" data-i18n="s.cal.macHint">On this Mac you can also add the calendars of the Calendar app, including ones that cannot publish an ICS address (such as a work Exchange calendar). PhoneBox only reads them.</p>
+        <p class="hint" id="calDesktopHint" style="margin:0 0 12px;display:none" data-i18n="s.cal.desktopHint">On Linux you can also add the calendars of the accounts set up in GNOME Online Accounts or Evolution (Google, Nextcloud, Exchange…), without an ICS address. PhoneBox only reads them.</p>
         <div id="calList"></div>
         <div id="calMacPick" hidden></div>
         <button class="btn sm" id="calAdd" data-i18n="s.calendars.add">＋ Add a calendar</button>
         <button class="btn sm" id="calAddMac" style="display:none" data-i18n="s.cal.addMac">＋ Add a calendar of this Mac</button>
+        <button class="btn sm" id="calAddDesktop" style="display:none" data-i18n="s.cal.addDesktop">＋ Add a calendar of this computer</button>
       </div>
 
       <div class="card" data-area="data">
@@ -2080,6 +2082,7 @@ codex</pre>
 <script src="../panel/locale-zz-battery-setup.js"></script>
 <script src="../panel/locale-zz-worldclock.js"></script>
 <script src="../panel/locale-zz-extra-folder-quota.js"></script>
+<script src="../panel/locale-zz-desktop-calendars.js"></script>
 <script src="../panel/i18n.js"></script>
 <script src="../panel/translation-notes.js"></script>
 <script src="../panel/appearance.js"></script>
@@ -5273,42 +5276,48 @@ function renderCalendars() {
   cfg.calendars ??= [];
   $('calList').replaceChildren(...cfg.calendars.map((c, i) => h('div', { class: 'cal-row' },
     h('input', { type: 'text', value: c.name || '', placeholder: 'Name, e.g. Work', oninput: (e) => { c.name = e.target.value; changed(); } }),
-    /^mac-calendar:/i.test(c.url || '')
-      ? h('span', { class: 'cal-url hint' }, t('s.cal.macRow'))
+    /^(mac|desktop)-calendar:/i.test(c.url || '')
+      ? h('span', { class: 'cal-url hint' }, t(/^mac/i.test(c.url) ? 's.cal.macRow' : 's.cal.desktopRow'))
       : h('input', { type: 'text', class: 'cal-url', value: c.url || '', placeholder: 'https://calendar.google.com/calendar/ical/…/basic.ics', spellcheck: 'false',
         oninput: (e) => { c.url = e.target.value.trim(); changed(); } }),
     h('input', { type: 'color', value: c.color || CAL_COLORS[i % CAL_COLORS.length], title: 'Colour', oninput: (e) => { c.color = e.target.value; changed(); } }),
     h('button', { class: 'btn sm danger', onclick: () => { cfg.calendars.splice(i, 1); renderCalendars(); changed(); } }, t('s.js.remove')))));
 }
-// The calendars of this Mac's Calendar app: listing them the first time builds the reader and lets macOS ask for access.
-$('calAddMac').onclick = async () => {
-  const button = $('calAddMac'), pick = $('calMacPick');
+// The calendars this computer already has: those of the Mac's Calendar app (listing them the first time builds the reader
+// and lets macOS ask for access), or those of the accounts of a Linux desktop.
+const OWN_CALENDARS = {
+  mac: { button: 'calAddMac', scheme: 'mac-calendar:', reading: 's.cal.macReading', failed: 's.cal.macFailed', none: 's.cal.macNone', allAdded: 's.cal.macAllAdded' },
+  desktop: { button: 'calAddDesktop', scheme: 'desktop-calendar:', reading: 's.cal.desktopReading', failed: 's.cal.desktopFailed', none: 's.cal.desktopNone', allAdded: 's.cal.desktopAllAdded' },
+};
+for (const [kind, own] of Object.entries(OWN_CALENDARS)) $(own.button).onclick = async () => {
+  const button = $(own.button), pick = $('calMacPick');
   button.disabled = true;
   pick.hidden = false;
-  pick.replaceChildren(h('p', { class: 'hint' }, t('s.cal.macReading')));
+  pick.replaceChildren(h('p', { class: 'hint' }, t(own.reading)));
   let list = null;
-  try { list = await (await fetch('/api/calendars/mac', { method: 'POST' })).json(); } catch (_) { }
+  try { list = await (await fetch('/api/calendars/' + kind, { method: 'POST' })).json(); } catch (_) { }
   button.disabled = false;
-  if (!list || list.state !== 'allowed') { pick.hidden = true; toast(list && list.why ? list.why : t('s.cal.macFailed'), true); return; }
+  if (!list || list.state !== 'allowed') { pick.hidden = true; toast(list && list.why ? list.why : t(own.failed), true); return; }
   cfg.calendars ??= [];
   const added = new Set(cfg.calendars.map((c) => (c.url || '').toLowerCase()));
-  const free = list.calendars.filter((c) => !added.has(('mac-calendar:' + c.id).toLowerCase()));
-  if (!free.length) { pick.hidden = true; toast(t(list.calendars.length ? 's.cal.macAllAdded' : 's.cal.macNone')); return; }
+  const free = list.calendars.filter((c) => !added.has((own.scheme + c.id).toLowerCase()));
+  if (!free.length) { pick.hidden = true; toast(t(list.calendars.length ? own.allAdded : own.none)); return; }
   pick.replaceChildren(h('p', { class: 'hint' }, t('s.cal.macPick')), ...free.map((c) => h('button', {
     class: 'btn sm', style: 'margin:0 6px 6px 0',
     onclick: (e) => {
       // the picker can stay open while cfg changes (a reload, another add): check again before adding
       cfg.calendars ??= [];
       if (cfg.calendars.length >= 20) { toast(t('s.cal.limit'), true); return; }
-      const url = 'mac-calendar:' + c.id;
+      const url = own.scheme + c.id;
       if (!cfg.calendars.some((x) => (x.url || '').toLowerCase() === url.toLowerCase())) {
-        cfg.calendars.push({ name: c.title, url, color: c.color || CAL_COLORS[cfg.calendars.length % CAL_COLORS.length] });
+        // an account's main calendar is often called by its e-mail address: the name reaches the phone, the address must not
+        cfg.calendars.push({ name: c.title.includes('@') ? '' : c.title, url, color: c.color || CAL_COLORS[cfg.calendars.length % CAL_COLORS.length] });
         renderCalendars(); changed();
       }
       e.target.remove();
       if (!pick.querySelector('button')) pick.hidden = true;
     },
-  }, c.account ? `${c.title} · ${c.account}` : c.title)));
+  }, c.account && c.account !== c.title ? `${c.title} · ${c.account}` : c.title)));
 };
 $('installApp').onclick = async () => {
   $('installApp').disabled = true;
@@ -8896,6 +8905,7 @@ async function loadInfo() {
     $('followWindowsLockOption').style.display = osName === 'windows' ? '' : 'none';
     $('bridgeCard').style.display = osName === 'macos' ? '' : 'none';
     $('calAddMac').style.display = $('calMacHint').style.display = osName === 'macos' ? '' : 'none';
+    $('calAddDesktop').style.display = $('calDesktopHint').style.display = osName === 'linux' ? '' : 'none';
     $('computerNotificationsCard').style.display = osName === 'linux' ? '' : 'none';
     refreshIndexStatus(); // the index offers only the settings this system has, so it follows those three lines
     // Platform detection can hide the open card or make the requested card available.

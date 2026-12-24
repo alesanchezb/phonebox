@@ -173,6 +173,12 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   macOS asks once whether PhoneBox may read your calendars. Every 10 minutes it reads the next two weeks of the calendars
   you picked (title, times, location); nothing in your calendars is changed. The events go to your paired phones like an
   iCal feed's; the list of your calendars is shown only on this computer's settings page.
+- **Calendars of this computer** (Linux, only for the calendars you add with Settings › Calendars › *Add a calendar of this
+  computer*): every 10 minutes the agent asks Evolution Data Server, the desktop's own calendar service, for the next two
+  weeks of the calendars you picked (title, times, location) over the session bus. It never sees an account's password or
+  token and changes nothing in your calendars. Being asked makes that service sync the calendar with its server (Google,
+  Nextcloud…), as opening GNOME Calendar does. The events go to your paired phones like an iCal feed's; the list of your
+  calendars is shown only on this computer's settings page, and a calendar named after your address is added without a name.
 - **Cover from your music files** (macOS, off by default; the Now playing widget's *Mac: cover from your music files*
   option): for a Spotify song whose artwork is still missing a few seconds after it starts (as for a song from
   Spotify's Local Files, but also a streamed song whose cover does not come), the agent searches your home folder with

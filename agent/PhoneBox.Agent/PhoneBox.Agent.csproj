@@ -44,6 +44,8 @@
   <ItemGroup Condition="!$(TargetFramework.Contains('-windows'))">
     <Compile Remove="Tray.cs;JobObject.cs;AudioControl.cs;MediaMonitor.cs" />
     <EmbeddedResource Remove="TrayStrings*.resx" />
+    <!-- the calendars of a Linux desktop (Unix/DesktopCalendars.cs): Evolution Data Server needs one lasting D-Bus connection -->
+    <PackageReference Include="Tmds.DBus.Protocol" Version="[0.95.2]" />
   </ItemGroup>
 
   <ItemGroup>

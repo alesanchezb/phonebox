@@ -939,6 +939,10 @@
     if (path === '/api/calendars/mac' && method === 'POST') return json((window.__demoOs || 'windows') === 'macos'
       ? { state: 'allowed', why: null, calendars: [{ id: 'demo-work', title: 'Work', account: 'iCloud', color: '#60a5fa' }, { id: 'demo-family', title: 'Family', account: 'iCloud', color: '#f472b6' }] }
       : { state: 'unavailable', why: 'only on macOS', calendars: [] });
+    // the same for a Linux desktop: an account's main calendar goes by its address there
+    if (path === '/api/calendars/desktop' && method === 'POST') return json((window.__demoOs || 'windows') === 'linux'
+      ? { state: 'allowed', why: null, calendars: [{ id: 'demo-main', title: 'me@example.test', account: 'me@example.test', color: '#9fe1e7' }, { id: 'demo-family', title: 'Family', account: 'me@example.test', color: '#f472b6' }] }
+      : { state: 'unavailable', why: 'only on Linux', calendars: [] });
     if (path.startsWith('/api/controls/obs/') && method === 'POST') {
       // ObsMonitor.DeckAct: only when a widget allows control, and only for inputs, sources and scenes OBS really has
       if (!allows(await config(), isObs)) return json({ ok: false, error: "Enable OBS control in the widget's desktop settings" });
