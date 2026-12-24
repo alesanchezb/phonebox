@@ -17,6 +17,7 @@ async function open(page, widgets, accounts = ONE, display = { language: 'en' })
       if (/\/api\/mail(\/|$)/.test(u.pathname)) {
         window.__mail.push([init?.method || 'GET', u.pathname.split('/api')[1], Object.fromEntries(u.searchParams)]);
         if (window.__refuse && init?.method === 'POST') return Promise.resolve(new Response('{"error":"no"}', { status: 400 }));
+        if (window.__again && init?.method === 'POST') return Promise.resolve(new Response('{"ok":true}', { status: 200 })); // and the message stays unread
       }
       return demo.call(window, url, init);
     } });
@@ -83,6 +84,20 @@ test('a second tap takes it back, and nothing is sent', async ({ page }) => {
   await expect(rows(page)).toHaveCount(3);
 });
 
+test('one that is unread again after it was marked is a message like any other', async ({ page }) => {
+  await open(page, [['ml', ALL]]);
+  await page.evaluate(() => { window.__again = true; }); // as when it is marked as unread on the computer
+  const mark = page.getByRole('button', { name: 'Mark as read: Invoice for December' });
+  for (let n = 1; n <= 2; n++) {
+    await mark.click();
+    await expect(page.locator('.ml-marked')).toHaveCount(1);
+    await expect.poll(() => calls(page, '/mail/read').then((c) => c.length), { timeout: 6000 }).toBe(n);
+    await expect(page.locator('.ml-marked')).toHaveCount(0);
+    await expect(page.locator('.ml-from')).toHaveText(['Ana Ruiz', 'GitHub', 'Luis Ortega']);
+    await expect(page.locator('.w-mail .w-sub')).toHaveText('3 unread');
+  }
+});
+
 test('one that could not be marked comes back, and the phone says so', async ({ page }) => {
   await open(page, [['ml', ALL]]);
   await page.evaluate(() => { window.__refuse = true; });
@@ -124,7 +139,7 @@ test('a list that was scrolled stays where it is when a new count comes', async 
 test('Settings: which mail of an account counts, with the Primary tab for Gmail alone', async ({ page }) => {
   await page.goto('/settings/');
   await page.waitForFunction(() => typeof cfg === 'object' && cfg && typeof renderMail === 'function');
-  await page.evaluate(() => { cfg.mail = { enabled: true, accounts: [{ name: 'Work', host: 'imap.gmail.com', username: 'me@gmail.com' }, { name: 'Home', host: 'imap.example.net', username: 'u' }] }; renderMail(); });
+  await page.evaluate(() => { cfg.mail = { enabled: true, accounts: [{ name: 'Work', host: 'imap.gmail.com', username: 'me@example.test' }, { name: 'Home', host: 'imap.example.net', username: 'u' }] }; renderMail(); });
   const accounts = page.locator('#mailAccounts .mail-account');
   const hidden = (i) => accounts.nth(i).locator('.mail-primary').evaluate((e) => e.hidden);
   expect([await hidden(0), await hidden(1)]).toEqual([false, true]);

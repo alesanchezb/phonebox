@@ -161,6 +161,23 @@ public sealed class MailMessagesTests : IDisposable
         Assert.Equal(61, monitor.Snapshot()[0].Unread);
     }
 
+    [Fact]
+    public async Task TwoMessagesOfAFolderAreTwoEvenWithTheSameMessageId()
+    {
+        // the sender writes the Message-ID: one that repeats it must not hide another message
+        _imap.Mail["INBOX"] = [Mail(1, "a@example.test", "first", 9, "same@example.test"), Mail(2, "b@example.test", "second", 8, "same@example.test")];
+        var store = Store([Widget("m", new { messages = true, markRead = true })], [Rule("mail-new")]);
+        using var monitor = await Run(store);
+        Assert.Equal(["second", "first"], monitor.Messages(store.Get(), null, "p/m")!.Select(m => m.Subject));
+        Arrives(Mail(3, "c@example.test", "third", 1, "same@example.test"));
+        Arrives(Mail(4, "d@example.test", "fourth", 0, "same@example.test"));
+        await Until(() => monitor.New([]).Count == 2);
+        Assert.Null(await monitor.MarkReadAsync(monitor.Messages(store.Get(), null, "p/m")![0].Id, null, "p/m", CancellationToken.None));
+        Assert.Equal(["third", "second", "first"], monitor.Messages(store.Get(), null, "p/m")!.Select(m => m.Subject));
+        Assert.Equal("third", Assert.Single(monitor.New([])).Subject);
+        Assert.Equal(3, monitor.Snapshot()[0].Unread);
+    }
+
     [Theory]
     [InlineData("a\r\nb\tc   d", "a b c d")]
     [InlineData("\u202egnp.exe\u202c \u200bhi\ufeff", "gnp.exe hi")] // text that turns itself around, or hides

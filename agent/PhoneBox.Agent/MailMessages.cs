@@ -53,8 +53,16 @@ internal sealed class MailInbox
     /// <summary>The server has Gmail's extensions, so a message can be opened by its Message-ID.</summary>
     public volatile bool Gmail;
 
-    public List<MailMessage> Unread() { lock (_gate) return _unread.Values.SelectMany(l => l).DistinctBy(m => m.Same).ToList(); }
-    public List<(MailMessage Message, long Since)> New() { lock (_gate) return _new.DistinctBy(n => n.Message.Same).ToList(); }
+    public List<MailMessage> Unread() { lock (_gate) return Once(_unread.Values.SelectMany(l => l), m => m); }
+    public List<(MailMessage Message, long Since)> New() { lock (_gate) return Once(_new, n => n.Message); }
+
+    /// <summary>
+    /// A message that is in two folders, once. Two messages of one folder are two, whatever they say: the sender writes the
+    /// Message-ID, and some programs give every message the same.
+    /// </summary>
+    private static List<T> Once<T>(IEnumerable<T> all, Func<T, MailMessage> of) =>
+        all.GroupBy(x => of(x).Same).SelectMany(same => same.GroupBy(x => of(x).Folder).First()).ToList();
+
     public MailMessage? Known(string folder, uint validity, uint uid) { lock (_gate) return _unread.GetValueOrDefault(folder)?.FirstOrDefault(m => m.Uid == uid && m.Validity == validity); }
 
     /// <summary>
@@ -78,10 +86,11 @@ internal sealed class MailInbox
     /// <summary>A message was marked read from the phone. Returns the folders it was unread in.</summary>
     public List<string> Remove(MailMessage message)
     {
+        bool It(MailMessage m) => m.Id == message.Id || m.Folder != message.Folder && m.Same == message.Same;
         lock (_gate)
         {
-            _new.RemoveAll(n => n.Message.Same == message.Same);
-            return _unread.Where(f => f.Value.RemoveAll(m => m.Same == message.Same) > 0).Select(f => f.Key).ToList();
+            _new.RemoveAll(n => It(n.Message));
+            return _unread.Where(f => f.Value.RemoveAll(It) > 0).Select(f => f.Key).ToList();
         }
     }
 }

@@ -44,7 +44,8 @@ function row(a, o) {
 // ---------------------------------------------------------------- the messages of a widget that lists them
 
 const UNDO_MS = 3000;
-// message id → { state: 'wait' (a second tap undoes it), 'sent' or 'done' }. Two widgets can list the same message.
+// message id → { state: 'wait' (a second tap undoes it), 'sent' or 'done', at: when it was done }. Two widgets can list the
+// same message.
 const marks = new Map();
 let openAfter = 0; // a second tap while the browser is starting would open the message twice
 
@@ -73,13 +74,13 @@ async function openMessage(m, widget) {
 function markRead(m, widget, redraw, reload) {
   const mark = marks.get(m.id);
   if (mark?.state === 'wait') { clearTimeout(mark.timer); marks.delete(m.id); }
-  else if (!mark) {
+  else if (!mark || mark.state === 'done') { // done and yet listed: it is unread again
     const next = { state: 'wait' };
     next.timer = setTimeout(async () => {
       next.state = 'sent';
       redraw();
       // the agent signs in to the mail server for it, after a count that may be running
-      if (await ask('read', m.id, widget, 'w.mail.readFailed', 25_000)) next.state = 'done'; else marks.delete(m.id);
+      if (await ask('read', m.id, widget, 'w.mail.readFailed', 25_000)) Object.assign(next, { state: 'done', at: performance.now() }); else marks.delete(m.id);
       reload();
     }, UNDO_MS);
     marks.set(m.id, next);
@@ -94,8 +95,7 @@ function arrived(ms) {
   return d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
 }
 
-function messageRow(m, o, several, widget, redraw, reload) {
-  const mark = marks.get(m.id)?.state;
+function messageRow(m, mark, o, several, widget, redraw, reload) {
   const opens = o.open === true && m.web;
   // a sender's text runs in its own direction, whatever the panel's is
   const own = (cls, text) => { const e = h('span', cls, text); e.dir = 'auto'; return e; };
@@ -121,16 +121,23 @@ W.mail = {
     const widget = `${page?.id}/${w?.id}`;
     const list = h('div', 'ml-list');
     let data = null, failed = false, lastKey = '';
+    let asked = 0; // when the answer shown was asked for
     const title = h('div', 'w-title', t('w.mail.title'), h('span', 'w-sub', ''));
     const body = h('div', 'ml-body');
     box.append(title, body);
-    const load = () => api('/mail' + (o.messages === true ? '?widget=' + encodeURIComponent(widget) : ''), 'GET', 8000)
-      .then((r) => { data = r; failed = false; }, () => { failed = true; return false; });
+    const load = () => {
+      const now = performance.now();
+      return api('/mail' + (o.messages === true ? '?widget=' + encodeURIComponent(widget) : ''), 'GET', 8000)
+        .then((r) => { data = r; asked = now; failed = false; }, () => { failed = true; return false; });
+    };
+    // One marked as read is left out of an answer from before that. A later answer that has it means it is unread again:
+    // it was marked so on the computer, and it is a message like any other.
+    const markOf = (m) => { const mark = marks.get(m.id); return mark?.state === 'done' && asked >= mark.at ? undefined : mark?.state; };
     const reload = () => load().then(render);
     const render = () => {
       // null from an agent that does not list messages for this widget: the counts alone
-      const messages = o.messages === true && Array.isArray(data?.messages) ? data.messages.filter((m) => marks.get(m.id)?.state !== 'done') : null;
-      const key = JSON.stringify([data, failed, messages?.map((m) => marks.get(m.id)?.state), messages && new Date().toDateString()]);
+      const messages = o.messages === true && Array.isArray(data?.messages) ? data.messages.filter((m) => markOf(m) !== 'done') : null;
+      const key = JSON.stringify([data, failed, messages?.map(markOf), messages && new Date().toDateString()]);
       if (key === lastKey) return;
       lastKey = key;
       const sub = title.querySelector('.w-sub');
@@ -152,7 +159,7 @@ W.mail = {
       if (messages && !messages.length && !lines.length) { body.replaceChildren(h('div', 'empty', t(total ? 'w.loading' : 'w.mail.nothing'))); return; }
       list.classList.toggle('ml-with', !!messages?.length);
       const top = list.scrollTop;
-      list.replaceChildren(...lines.map((a) => row(a, o)), ...(messages || []).map((m) => messageRow(m, o, shown.length > 1, widget, render, reload)));
+      list.replaceChildren(...lines.map((a) => row(a, o)), ...(messages || []).map((m) => messageRow(m, markOf(m), o, shown.length > 1, widget, render, reload)));
       if (list.parentNode !== body) body.replaceChildren(list);
       list.scrollTop = top; // a new count does not take the list back to its start
     };
