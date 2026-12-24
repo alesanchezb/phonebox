@@ -2436,7 +2436,7 @@ const CAL_BROWSE_MS = 60_000;
 
 W.calendar = {
   needs: ['tick'],
-  create(box, { o }) {
+  create(box, { o = {} } = {}) {
     let shown = '', offset = 0, back = 0;
     // With "Show events" on, a day has a dot for each of its events and a tap on it lists them. The list sits next to the
     // month in a wide widget and below it in a tall one; else a tapped day folds the month into its week, above the list
